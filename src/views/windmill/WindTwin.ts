@@ -801,8 +801,8 @@ void main(){vec3 N=normalize(vN),V=normalize(vV);float f=pow(1.-abs(dot(N,V)),2.
     glassUniforms.uTime.value = clock
     flowUniforms.uTime.value = clock
     if (running && !reduceMotion) {
-      rotor.rotation.x += dt * 0.018
-      spinParts.forEach((o) => (o.rotation.x += dt * 0.18))
+      rotor.rotation.x += dt * 0.36
+      spinParts.forEach((o) => (o.rotation.x += dt * 0.36))
     }
     if (auto && !drag) {
       yawAngle += dt * 0.055
