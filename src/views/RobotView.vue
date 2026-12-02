@@ -22,9 +22,36 @@ function trigger(state: RobotAnimState) {
   robot?.setAnim(state)
 }
 
+// ---------- 对话交互 ----------
+// 底部可选问题按钮
+const questions = [
+  { key: 'meaning', label: ' 你在这里干什么？' },
+  { key: 'project', label: ' 这个项目是干什么的？' },
+  { key: 'buddy', label: ' 你旁边那个家伙是谁？' },
+] as const
+type QuestionKey = (typeof questions)[number]['key']
+
+// 点击机器人 → 头顶气泡出现 + talk 动画；点空白 → 气泡消失 + 回到 idle
+function onRobotSelect(selected: boolean) {
+  if (selected) {
+    robot?.setBubble('嗨，我能为你做什么？')
+    currentAnim.value = 'talk'
+    robot?.setAnim('talk')
+  } else {
+    robot?.setBubble('')
+    currentAnim.value = 'idle'
+    robot?.setAnim('idle')
+  }
+}
+
+// 用户点了某个问题（先占位，后续接模型回答）
+function askQuestion(key: QuestionKey) {
+  void key
+}
+
 onMounted(() => {
   if (canvasHostRef.value) {
-    robot = createRobotScene(canvasHostRef.value)
+    robot = createRobotScene(canvasHostRef.value, onRobotSelect)
   }
 })
 
@@ -43,6 +70,19 @@ onBeforeUnmount(() => {
       </header>
 
       <div ref="canvasHostRef" class="robot-canvas-host"></div>
+
+      <!-- 底部对话选择框 -->
+      <div class="robot-chat-panel">
+        <div class="chat-title">我能为你做什么？</div>
+        <button
+          v-for="q in questions"
+          :key="q.key"
+          class="chat-btn"
+          @click="askQuestion(q.key)"
+        >
+          {{ q.label }}
+        </button>
+      </div>
 
       <div class="robot-controls">
         <button
@@ -107,12 +147,53 @@ onBeforeUnmount(() => {
   position: relative;
 }
 
-.robot-controls {
+// 底部对话选择框
+.robot-chat-panel {
   position: absolute;
-  bottom: 30px;
+  bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  background: rgba(10, 20, 35, 0.85);
+  border: 1px solid #2a4a6a;
+  border-radius: 14px;
+  z-index: 10;
+  min-width: 320px;
+
+  .chat-title {
+    font-size: 15px;
+    color: #82edf3;
+    opacity: 0.8;
+    margin-bottom: 2px;
+  }
+
+  .chat-btn {
+    padding: 10px 16px;
+    background: rgba(20, 40, 60, 0.85);
+    border: 1px solid #2a4a6a;
+    border-radius: 8px;
+    color: #cdf6f9;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.2s;
+
+    &:hover {
+      border-color: #22d3ee;
+      background: rgba(34, 211, 238, 0.15);
+    }
+  }
+}
+
+.robot-controls {
+  position: absolute;
+  left: 30px;
+  bottom: 30px;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
   z-index: 10;
 

@@ -13,3 +13,28 @@ body {
   height: 100%;
   overflow: hidden;
 }
+
+// Three.js CSS2D 头顶气泡（由 RobotScene 动态注入 DOM）
+.robot-bubble {
+  position: relative;
+  padding: 10px 16px;
+  background: rgba(10, 20, 35, 0.92);
+  border: 1px solid #22d3ee;
+  border-radius: 12px;
+  color: #cdf6f9;
+  font-size: 14px;
+  white-space: nowrap;
+  box-shadow: 0 0 16px rgba(34, 211, 238, 0.35);
+
+  // 小尾巴指向头顶
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -8px;
+    transform: translateX(-50%);
+    border-left: 8px solid transparent;
+    border-right: 8px solid transparent;
+    border-top: 8px solid #22d3ee;
+  }
+}

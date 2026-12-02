@@ -1,10 +1,13 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 
 export type RobotAnimState = 'idle' | 'wave' | 'talk' | 'refuse'
 
 export interface RobotSceneHandle {
   setAnim: (state: RobotAnimState) => void
+  /** 设置头顶气泡文案（空字符串则隐藏） */
+  setBubble: (text: string) => void
   dispose: () => void
 }
 
@@ -14,7 +17,7 @@ export interface RobotSceneHandle {
  * - talk: 说话（嘴巴开合抖动）
  * - refuse: 拒绝（双臂横抬摇摆 + 摇头）
  */
-export function createRobotScene(host: HTMLElement): RobotSceneHandle {
+export function createRobotScene(host: HTMLElement, onRobotSelect?: (selected: boolean) => void): RobotSceneHandle {
   // ---------- 基础三件套 ----------
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(0x0a1020)
@@ -27,6 +30,14 @@ export function createRobotScene(host: HTMLElement): RobotSceneHandle {
   renderer.setSize(host.clientWidth, host.clientHeight)
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   host.appendChild(renderer.domElement)
+
+  // CSS2D 标签渲染器（头顶气泡 DOM 锚定到 3D 坐标）
+  const labelRenderer = new CSS2DRenderer()
+  labelRenderer.setSize(host.clientWidth, host.clientHeight)
+  labelRenderer.domElement.style.position = 'absolute'
+  labelRenderer.domElement.style.inset = '0'
+  labelRenderer.domElement.style.pointerEvents = 'none'
+  host.appendChild(labelRenderer.domElement)
 
   // 拖拽旋转视角
   const controls = new OrbitControls(camera, renderer.domElement)
@@ -115,6 +126,52 @@ export function createRobotScene(host: HTMLElement): RobotSceneHandle {
   const armL = makeArm(-1)
   const armR = makeArm(1)
 
+  // ---------- 动画状态 ----------
+  let animState: RobotAnimState = 'idle'
+
+  // ---------- 头顶气泡（CSS2D DOM，随机器人/相机定位） ----------
+  const bubbleEl = document.createElement('div')
+  bubbleEl.className = 'robot-bubble'
+  bubbleEl.style.display = 'none'
+  const bubble = new CSS2DObject(bubbleEl)
+  bubble.position.set(0, 1.65, 0) // 相对 head 组（head 原点 y=2.6，即头顶上方）
+  head.add(bubble)
+
+  function setBubble(text: string) {
+    if (text) {
+      bubbleEl.textContent = text
+      bubbleEl.style.display = ''
+    } else {
+      bubbleEl.style.display = 'none'
+    }
+  }
+
+  // ---------- 点击机器人判定（Raycaster） ----------
+  const raycaster = new THREE.Raycaster()
+  const pointer = new THREE.Vector2()
+  let downX = 0
+  let downY = 0
+
+  const onPointerDown = (e: PointerEvent) => {
+    downX = e.clientX
+    downY = e.clientY
+  }
+  const onPointerUp = (e: PointerEvent) => {
+    // 拖拽旋转视角时不触发（位移超过 6px 视为拖拽）
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return
+    if (!onRobotSelect) return
+
+    const rect = renderer.domElement.getBoundingClientRect()
+    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
+    pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
+    raycaster.setFromCamera(pointer, camera)
+    const hits = raycaster.intersectObjects(robot.children, true)
+    // 点中机器人 → selected=true；点空白 → selected=false（用于隐藏气泡）
+    onRobotSelect(hits.length > 0)
+  }
+  renderer.domElement.addEventListener('pointerdown', onPointerDown)
+  renderer.domElement.addEventListener('pointerup', onPointerUp)
+
   // 地面（参考）
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(6, 48),
@@ -142,9 +199,6 @@ export function createRobotScene(host: HTMLElement): RobotSceneHandle {
   let introTime = 0
   let introDone = false
   controls.enabled = false // 运镜期间禁用手动拖拽
-
-  // ---------- 动画状态 ----------
-  let animState: RobotAnimState = 'idle'
 
   const clock = new THREE.Clock()
   let rafId = 0
@@ -205,6 +259,7 @@ export function createRobotScene(host: HTMLElement): RobotSceneHandle {
 
     controls.update()
     renderer.render(scene, camera)
+    labelRenderer.render(scene, camera)
     rafId = requestAnimationFrame(tick)
   }
   tick()
@@ -214,6 +269,7 @@ export function createRobotScene(host: HTMLElement): RobotSceneHandle {
     camera.aspect = host.clientWidth / host.clientHeight
     camera.updateProjectionMatrix()
     renderer.setSize(host.clientWidth, host.clientHeight)
+    labelRenderer.setSize(host.clientWidth, host.clientHeight)
   }
   const ro = new ResizeObserver(onResize)
   ro.observe(host)
@@ -222,12 +278,16 @@ export function createRobotScene(host: HTMLElement): RobotSceneHandle {
     setAnim(state: RobotAnimState) {
       animState = state
     },
+    setBubble,
     dispose() {
       cancelAnimationFrame(rafId)
       ro.disconnect()
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown)
+      renderer.domElement.removeEventListener('pointerup', onPointerUp)
       controls.dispose()
       renderer.dispose()
       host.removeChild(renderer.domElement)
+      host.removeChild(labelRenderer.domElement)
     },
   }
 }
