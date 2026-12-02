@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
 import { useStageScale } from '@/composables/useStageScale'
 import { createRobotScene, type RobotSceneHandle, type RobotAnimState } from './robot/RobotScene'
 
@@ -96,6 +96,18 @@ const deepseekChatVisible = ref(false)
 const deepseekInput = ref('')
 const deepseekMessages = ref<{ role: 'user' | 'ai'; text: string }[]>([])
 const deepseekLoading = ref(false)
+const messagesContainerRef = ref<HTMLElement | null>(null)
+
+// 滚到消息列表最底部
+// 双重保险：nextTick 等 Vue 更新 DOM → rAF 等浏览器完成布局计算
+// 这样 scrollHeight 拿到的才是新消息渲染完之后的真实高度
+async function scrollToBottom() {
+  await nextTick()
+  requestAnimationFrame(() => {
+    const el = messagesContainerRef.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
+}
 
 function openDeepseekChat() {
   // 打开 DeepSeek 聊天窗时，先收起机器人气泡和底部选择框
@@ -116,6 +128,7 @@ async function sendDeepseekMessage() {
   deepseekMessages.value.push({ role: 'user', text })
   deepseekInput.value = ''
   deepseekLoading.value = true
+  scrollToBottom()  // 用户消息发出后立即滚到底
 
   try {
     const res = await fetch('/api/chat', {
@@ -126,9 +139,11 @@ async function sendDeepseekMessage() {
     const data = (await res.json()) as { answer?: string; error?: string }
     const answer = data.answer || data.error || '（后端没连上，先假装聊两句）'
     deepseekMessages.value.push({ role: 'ai', text: answer as string })
+    scrollToBottom()  // AI 回答出来后立即滚到底
   } catch (err) {
     console.warn('[deepseek] 后端连接失败：', err)
     deepseekMessages.value.push({ role: 'ai', text: '（后端未连接，启动 pnpm dev:server 即可真实对话）' })
+    scrollToBottom()
   } finally {
     deepseekLoading.value = false
   }
@@ -176,7 +191,7 @@ onBeforeUnmount(() => {
           <span>🧠 DeepSeek 自由对话</span>
           <button class="close-btn" @click="deepseekChatVisible = false">✕</button>
         </div>
-        <div class="deepseek-messages">
+        <div ref="messagesContainerRef" class="deepseek-messages">
           <div
             v-for="(m, i) in deepseekMessages"
             :key="i"
@@ -306,8 +321,8 @@ onBeforeUnmount(() => {
   position: absolute;
   right: 30px;
   top: 100px;
-  width: 360px;
-  max-height: 500px;
+  width: 520px;
+  max-height: 600px;
   display: flex;
   flex-direction: column;
   background: rgba(10, 20, 35, 0.92);
@@ -320,9 +335,9 @@ onBeforeUnmount(() => {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 12px 16px;
+    padding: 16px 20px;
     color: #82edf3;
-    font-size: 14px;
+    font-size: 28px;
     border-bottom: 1px solid #1a2a4a;
 
     .close-btn {
@@ -330,22 +345,22 @@ onBeforeUnmount(() => {
       border: none;
       color: #82edf3;
       cursor: pointer;
-      font-size: 16px;
+      font-size: 24px;
     }
   }
 
   .deepseek-messages {
     flex: 1;
     overflow-y: auto;
-    padding: 12px 16px;
+    padding: 16px 20px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
 
     .msg {
-      padding: 8px 12px;
-      border-radius: 10px;
-      font-size: 13px;
+      padding: 12px 18px;
+      border-radius: 12px;
+      font-size: 26px;
       line-height: 1.5;
       max-width: 90%;
 
@@ -367,18 +382,18 @@ onBeforeUnmount(() => {
 
   .deepseek-input-row {
     display: flex;
-    gap: 8px;
-    padding: 10px 12px;
+    gap: 10px;
+    padding: 14px 16px;
     border-top: 1px solid #1a2a4a;
 
     input {
       flex: 1;
-      padding: 8px 12px;
+      padding: 12px 16px;
       background: rgba(20, 40, 60, 0.85);
       border: 1px solid #2a4a6a;
-      border-radius: 8px;
+      border-radius: 10px;
       color: #cdf6f9;
-      font-size: 13px;
+      font-size: 24px;
       outline: none;
       &:focus {
         border-color: #22d3ee;
@@ -386,12 +401,12 @@ onBeforeUnmount(() => {
     }
 
     button {
-      padding: 8px 16px;
+      padding: 12px 24px;
       background: rgba(34, 211, 238, 0.2);
       border: 1px solid #22d3ee;
-      border-radius: 8px;
+      border-radius: 10px;
       color: #82edf3;
-      font-size: 13px;
+      font-size: 24px;
       cursor: pointer;
       &:disabled {
         opacity: 0.5;
