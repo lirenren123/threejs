@@ -14,6 +14,14 @@
           <p>一个旋转的三维风车场景</p>
         </div>
       </RouterLink>
+
+      <RouterLink to="/robot" class="demo-card">
+        <div class="demo-card__icon">🤖</div>
+        <div class="demo-card__body">
+          <h2>机器人聊天 Robot</h2>
+          <p>齿轮箱 + 3D 文字聊天面板</p>
+        </div>
+      </RouterLink>
     </nav>
   </main>
 </template>
