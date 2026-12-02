@@ -4,6 +4,7 @@ import {
   CSS2DRenderer,
   CSS2DObject,
 } from "three/addons/renderers/CSS2DRenderer.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 export type RobotAnimState = "idle" | "wave" | "talk" | "refuse";
 
@@ -212,6 +213,49 @@ export function createRobotScene(
   ground.position.y = 0;
   scene.add(ground);
 
+  // ---------- DeepSeek GLB 模型（放在机器人右侧） ----------
+  let deepseekModel: THREE.Object3D | null = null;
+  let deepseekMixer: THREE.AnimationMixer | null = null;
+  let deepseekHovered = false;
+  const DEEPSEEK_BASE_Y = 1.2; // 模型原始 Y（比原 1 略高，避免浮动最低点扎地）
+
+  const deepseekLoader = new GLTFLoader();
+  deepseekLoader.load("/models/deep_seek.glb", (gltf) => {
+    const model = gltf.scene;
+    model.position.set(3.2, DEEPSEEK_BASE_Y, 0); // 右侧 x=3.2
+    model.scale.setScalar(5); // 整体放大 5 倍
+    scene.add(model);
+    deepseekModel = model;
+
+    // 播放 GLB 自带的动画（如果有）
+    if (gltf.animations.length > 0) {
+      deepseekMixer = new THREE.AnimationMixer(model);
+      gltf.animations.forEach((clip) => deepseekMixer!.clipAction(clip).play());
+    }
+
+    // 聚光灯：以机器人为中心打光，光束同时罩住旁边的 DeepSeek
+    const spot = new THREE.SpotLight(0xffffff, 18, 30, Math.PI / 3.5, 0.5, 1.0);
+    spot.position.set(0, 8, 5);
+    spot.target = robot;
+    scene.add(spot);
+    scene.add(spot.target);
+  });
+
+  // 鼠标悬停检测：指针移到 DeepSeek 上 → deepseekHovered = true
+  const hoverRaycaster = new THREE.Raycaster();
+  const hoverPointer = new THREE.Vector2();
+  const onPointerMove = (e: PointerEvent) => {
+    if (!deepseekModel) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    hoverPointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    hoverPointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    hoverRaycaster.setFromCamera(hoverPointer, camera);
+    deepseekHovered =
+      hoverRaycaster.intersectObject(deepseekModel, true).length > 0;
+    renderer.domElement.style.cursor = deepseekHovered ? "pointer" : "default";
+  };
+  renderer.domElement.addEventListener("pointermove", onPointerMove);
+
   // ---------- 入场运镜：相机沿 CatmullRom 轨道推进 ----------
   // 起点：远处偏右高角度 → 终点：正面中距离
   const camPath = new THREE.CatmullRomCurve3([
@@ -288,6 +332,21 @@ export function createRobotScene(
     // 胸口灯闪烁
     chestLight.material.emissiveIntensity = 0.6 + Math.sin(t * 3) * 0.3;
 
+    // DeepSeek 悬停浮动：鼠标放上后，上下缓慢浮动 + 自身动画播放
+    if (deepseekModel) {
+      deepseekMixer?.update(dt);
+      if (deepseekHovered) {
+        // 平滑过渡到浮动态（用 lerp 避免突然跳变）
+        deepseekModel.position.y = DEEPSEEK_BASE_Y + Math.sin(t * 2) * 0.2; // 浮动幅度收到 0.2，最低点也不碰地
+        deepseekModel.rotation.y = Math.sin(t * 0.8) * 0.15; // 轻微左右摇摆
+      } else {
+        // 离开悬停 → 回落到原始位置
+        deepseekModel.position.y +=
+          (DEEPSEEK_BASE_Y - deepseekModel.position.y) * 0.08;
+        deepseekModel.rotation.y += (0 - deepseekModel.rotation.y) * 0.08;
+      }
+    }
+
     controls.update();
     renderer.render(scene, camera);
     labelRenderer.render(scene, camera);
@@ -315,6 +374,7 @@ export function createRobotScene(
       ro.disconnect();
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointermove", onPointerMove);
       controls.dispose();
       renderer.dispose();
       host.removeChild(renderer.domElement);
