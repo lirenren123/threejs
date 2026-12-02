@@ -1,16 +1,36 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref } from 'vue'
 import { useStageScale } from '@/composables/useStageScale'
+import { createRobotScene, type RobotSceneHandle, type RobotAnimState } from './robot/RobotScene'
 
 const stageRef = ref<HTMLElement | null>(null)
+const canvasHostRef = ref<HTMLElement | null>(null)
 useStageScale(stageRef, 1920, 1080)
 
+let robot: RobotSceneHandle | null = null
+const currentAnim = ref<RobotAnimState>('idle')
+
+const buttons: { label: string; state: RobotAnimState }[] = [
+  { label: '👋 打招呼', state: 'wave' },
+  { label: '🗣️ 说话', state: 'talk' },
+  { label: '🙅 拒绝', state: 'refuse' },
+  { label: '😐 待机', state: 'idle' },
+]
+
+function trigger(state: RobotAnimState) {
+  currentAnim.value = state
+  robot?.setAnim(state)
+}
+
 onMounted(() => {
-  // TODO: 后续在这里初始化 Three.js 机器人 + 齿轮箱 + 3D 文字聊天
+  if (canvasHostRef.value) {
+    robot = createRobotScene(canvasHostRef.value)
+  }
 })
 
 onBeforeUnmount(() => {
-  // TODO: 后续在这里 dispose Three.js 资源
+  robot?.dispose()
+  robot = null
 })
 </script>
 
@@ -18,16 +38,22 @@ onBeforeUnmount(() => {
   <div class="robot-page">
     <div ref="stageRef" class="robot-stage" style="width: 1920px; height: 1080px">
       <header class="robot-header">
-        <RouterLink to="/home" class="back-link">← 返回主页</RouterLink>
         <h1>🤖 机器人聊天 Robot Chat</h1>
+        <RouterLink to="/home" class="back-link">← 返回主页</RouterLink>
       </header>
 
-      <div class="robot-canvas-host">
-        <!-- Three.js 画布后续挂载在这里 -->
-        <div class="placeholder">
-          <p>Three.js 机器人场景待初始化</p>
-          <p class="hint">齿轮箱 + 3D 文字聊天面板</p>
-        </div>
+      <div ref="canvasHostRef" class="robot-canvas-host"></div>
+
+      <div class="robot-controls">
+        <button
+          v-for="btn in buttons"
+          :key="btn.state"
+          class="ctrl-btn"
+          :class="{ active: currentAnim === btn.state }"
+          @click="trigger(btn.state)"
+        >
+          {{ btn.label }}
+        </button>
       </div>
     </div>
   </div>
@@ -79,21 +105,36 @@ onBeforeUnmount(() => {
   width: 100%;
   height: calc(100% - 80px);
   position: relative;
+}
 
-  .placeholder {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    color: #4a6a7a;
-    font-size: 16px;
+.robot-controls {
+  position: absolute;
+  bottom: 30px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  z-index: 10;
 
-    .hint {
-      font-size: 13px;
-      margin-top: 8px;
-      opacity: 0.6;
+  .ctrl-btn {
+    padding: 10px 20px;
+    background: rgba(20, 40, 60, 0.85);
+    border: 1px solid #2a4a6a;
+    border-radius: 8px;
+    color: #82edf3;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+
+    &:hover {
+      border-color: #82edf3;
+      background: rgba(30, 60, 90, 0.9);
+    }
+
+    &.active {
+      background: rgba(34, 211, 238, 0.2);
+      border-color: #22d3ee;
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.4);
     }
   }
 }
