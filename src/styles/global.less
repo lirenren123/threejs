@@ -17,13 +17,18 @@ body {
 // Three.js CSS2D 头顶气泡（由 RobotScene 动态注入 DOM）
 .robot-bubble {
   position: relative;
-  padding: 10px 16px;
+  padding: 14px 22px;
   background: rgba(10, 20, 35, 0.92);
   border: 1px solid #22d3ee;
-  border-radius: 12px;
+  border-radius: 14px;
   color: #cdf6f9;
-  font-size: 14px;
-  white-space: nowrap;
+  font-size: 18px;          /* 14 → 18 调大字号 */
+  line-height: 1.6;
+  width: max-content;
+  max-width: 360px;         /* 280 → 360 放宽，少换行 */
+  white-space: normal;
+  text-align: center;
+  word-break: break-word;
   box-shadow: 0 0 16px rgba(34, 211, 238, 0.35);
 
   // 小尾巴指向头顶

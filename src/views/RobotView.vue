@@ -10,6 +10,22 @@ useStageScale(stageRef, 1920, 1080)
 let robot: RobotSceneHandle | null = null
 const currentAnim = ref<RobotAnimState>('idle')
 
+// 气泡自动关闭的定时器（回答读完后自动收起）
+let bubbleTimer: ReturnType<typeof setTimeout> | null = null
+
+// 底部对话选择框显隐：仅在点中机器人时弹出
+const chatPanelVisible = ref(false)
+function scheduleBubbleClose(delayMs: number) {
+  if (bubbleTimer) clearTimeout(bubbleTimer)
+  bubbleTimer = setTimeout(() => {
+    robot?.setBubble('')
+    currentAnim.value = 'idle'
+    robot?.setAnim('idle')
+    chatPanelVisible.value = false // 回答说完 → 底部选择框也收起
+    bubbleTimer = null
+  }, delayMs)
+}
+
 const buttons: { label: string; state: RobotAnimState }[] = [
   { label: '👋 打招呼', state: 'wave' },
   { label: '🗣️ 说话', state: 'talk' },
@@ -23,16 +39,34 @@ function trigger(state: RobotAnimState) {
 }
 
 // ---------- 对话交互 ----------
-// 底部可选问题按钮
+// 底部可选问题按钮（每题配固定回答，显示在头顶气泡）
 const questions = [
-  { key: 'meaning', label: ' 你在这里干什么？' },
-  { key: 'project', label: ' 这个项目是干什么的？' },
-  { key: 'buddy', label: ' 你旁边那个家伙是谁？' },
+  {
+    key: 'meaning',
+    label: ' 你在这里干什么？',
+    answer: '我在这里等你问我问题呀～',
+  },
+  {
+    key: 'project',
+    label: ' 这个项目是干什么的？',
+    answer:
+      '这是作者用来学习数字孪生和三维可视化的项目，代码全部开源，有兴趣你可以直接拿走。作者只是把很多开源的东西做了些整合，一起学习分享嘛～',
+  },
+  {
+    key: 'buddy',
+    label: ' 你旁边那个家伙是谁？',
+    answer: '旁边那家伙？那是作者要接入的 DeepSeek 大模型。',
+  },
 ] as const
 type QuestionKey = (typeof questions)[number]['key']
 
-// 点击机器人 → 头顶气泡出现 + talk 动画；点空白 → 气泡消失 + 回到 idle
+// 点击机器人 → 头顶气泡出现 + talk 动画 + 底部选择框弹出；点空白 → 全部关掉
 function onRobotSelect(selected: boolean) {
+  if (bubbleTimer) {
+    clearTimeout(bubbleTimer)
+    bubbleTimer = null
+  }
+  chatPanelVisible.value = selected
   if (selected) {
     robot?.setBubble('嗨，我能为你做什么？')
     currentAnim.value = 'talk'
@@ -44,9 +78,16 @@ function onRobotSelect(selected: boolean) {
   }
 }
 
-// 用户点了某个问题（先占位，后续接模型回答）
+// 用户点了某个问题 → 气泡显示对应回答 + 机器人开始说话，说完自动关闭
 function askQuestion(key: QuestionKey) {
-  void key
+  const q = questions.find((item) => item.key === key)
+  if (!q) return
+  robot?.setBubble(q.answer)
+  currentAnim.value = 'talk'
+  robot?.setAnim('talk')
+  // 按回答长度估算展示时长：最少 3.5s，每个字约 0.12s
+  const duration = Math.max(3500, q.answer.length * 120)
+  scheduleBubbleClose(duration)
 }
 
 onMounted(() => {
@@ -56,6 +97,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (bubbleTimer) clearTimeout(bubbleTimer)
   robot?.dispose()
   robot = null
 })
@@ -71,8 +113,8 @@ onBeforeUnmount(() => {
 
       <div ref="canvasHostRef" class="robot-canvas-host"></div>
 
-      <!-- 底部对话选择框 -->
-      <div class="robot-chat-panel">
+      <!-- 底部对话选择框（点中机器人才弹出，点空白关闭） -->
+      <div v-show="chatPanelVisible" class="robot-chat-panel">
         <div class="chat-title">我能为你做什么？</div>
         <button
           v-for="q in questions"
