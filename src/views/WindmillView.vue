@@ -1,55 +1,111 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from "vue";
-import { createWindTwin, type WindTwinHandle } from "./windmill/WindTwin";
+import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { createWindTwin, type WindTwinHandle } from './windmill/WindTwin'
+import { useStageScale } from '@/composables/useStageScale'
 
-// 容器 DOM —— 用 Vue ref 拿
-const hostRef = ref<HTMLDivElement | null>(null);
+// 设计稿尺寸（跟原大屏项目一致）
+const DESIGN_WIDTH = 1920
+const DESIGN_HEIGHT = 1080
 
-// three 句柄用普通变量（不进 ref / 不进 Pinia，避免响应式代理劫持）
-let twin: WindTwinHandle | null = null;
+// 舞台元素 —— 1920×1080 固定尺寸，通过 transform 等比缩放居中
+const stageRef = ref<HTMLElement | null>(null)
+
+// Three.js 挂载容器（占满整个舞台）
+const hostRef = ref<HTMLDivElement | null>(null)
+
+// 应用等比缩放
+useStageScale(stageRef, DESIGN_WIDTH, DESIGN_HEIGHT)
+
+// three 句柄用普通变量（不进 ref / 不进 Pinia）
+let twin: WindTwinHandle | null = null
 
 onMounted(() => {
-  if (!hostRef.value) return;
+  if (!hostRef.value) return
   try {
     twin = createWindTwin(hostRef.value, (part) => {
-      // 原项目这里是弹详情弹窗，迁移后先 console，后续再做个性化 UI
-      console.log("[Windmill] 点击部件:", part);
-    });
+      console.log('[Windmill] 点击部件:', part)
+    })
   } catch (error) {
-    console.error("Three.js 初始化失败", error);
+    console.error('Three.js 初始化失败', error)
     if (hostRef.value) {
       hostRef.value.innerHTML =
-        '<div style="padding:40px;color:#fff">当前浏览器无法启动 WebGL，请使用支持硬件加速的桌面浏览器。</div>';
+        '<div style="padding:40px;color:#fff">当前浏览器无法启动 WebGL。</div>'
     }
   }
-});
+})
 
 onBeforeUnmount(() => {
-  twin?.dispose();
-  twin = null;
-});
+  twin?.dispose()
+  twin = null
+})
 </script>
 
 <template>
-  <main class="windmill">
-    <!-- Three.js 挂载容器，宽高由 CSS 控制，原模块内部用 ResizeObserver 自适应 -->
+  <!-- 舞台：固定设计稿尺寸，由 useStageScale 负责等比缩放居中 -->
+  <section
+    ref="stageRef"
+    class="stage"
+    :style="{ width: DESIGN_WIDTH + 'px', height: DESIGN_HEIGHT + 'px' }"
+  >
+    <!-- 顶部标题条（以后可叠加其他浮动 UI） -->
+    <header class="stage-header">
+      <RouterLink to="/home" class="back">← 返回主页</RouterLink>
+      <h1>三维数字孪生风机</h1>
+      <span class="hint">拖动旋转 · 滚轮缩放 · 双击复位</span>
+    </header>
+
+    <!-- Three.js 画布容器：占满舞台剩余空间 -->
     <div ref="hostRef" class="canvas-host"></div>
-  </main>
+  </section>
 </template>
 
 <style scoped lang="less">
-.windmill {
-  max-width: 1200px;
-  margin: 30px auto;
-  padding: 0 20px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+.stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center center;
+  overflow: hidden;
+  background: #070b14; // 科技黑
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #dce7ef;
+}
+
+.stage-header {
+  position: relative;
+  height: 60px;
+  padding: 0 30px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  z-index: 10; // 浮在 canvas 上层
+
+  .back {
+    color: #6ddde1;
+    text-decoration: none;
+    font-size: 14px;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 500;
+    color: #e8f4f8;
+  }
+
+  .hint {
+    margin-left: auto;
+    font-size: 12px;
+    color: #617e95;
+  }
 }
 
 .canvas-host {
   width: 100%;
-  height: 640px;
-  border-radius: 8px;
-  overflow: hidden;
-  background: #1a2332; // 跟原项目深色背景呼应，透明渲染器下能看到渐变环境
+  height: calc(100% - 60px); // 减去 header
 }
 </style>
