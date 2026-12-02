@@ -3,3 +3,4 @@
 
 # 在线项目地址
 https://lirenren123.github.io/threejs/#/windmill
+http://59.110.107.214
