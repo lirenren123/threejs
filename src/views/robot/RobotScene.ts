@@ -24,6 +24,7 @@ export interface RobotSceneHandle {
 export function createRobotScene(
   host: HTMLElement,
   onRobotSelect?: (selected: boolean) => void,
+  onDeepseekSelect?: () => void,
 ): RobotSceneHandle {
   // ---------- 基础三件套 ----------
   const scene = new THREE.Scene();
@@ -191,15 +192,26 @@ export function createRobotScene(
   const onPointerUp = (e: PointerEvent) => {
     // 拖拽旋转视角时不触发（位移超过 6px 视为拖拽）
     if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
-    if (!onRobotSelect) return;
 
     const rect = renderer.domElement.getBoundingClientRect();
     pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(robot.children, true);
-    // 点中机器人 → selected=true；点空白 → selected=false（用于隐藏气泡）
-    onRobotSelect(hits.length > 0);
+
+    // 先检测 DeepSeek GLB（优先级最高）
+    if (deepseekModel && onDeepseekSelect) {
+      const deepseekHits = raycaster.intersectObject(deepseekModel, true);
+      if (deepseekHits.length > 0) {
+        onDeepseekSelect();
+        return;
+      }
+    }
+
+    // 再检测机器人
+    if (onRobotSelect) {
+      const hits = raycaster.intersectObjects(robot.children, true);
+      onRobotSelect(hits.length > 0);
+    }
   };
   renderer.domElement.addEventListener("pointerdown", onPointerDown);
   renderer.domElement.addEventListener("pointerup", onPointerUp);

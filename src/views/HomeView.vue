@@ -76,13 +76,13 @@ h1 {
     h2 {
       margin: 0 0 4px;
       font-size: 16px;
-      color: #222;
+      color: #e8eef5;
     }
 
     p {
       margin: 0;
       font-size: 13px;
-      color: #888;
+      color: #8aa0b8;
     }
   }
 }

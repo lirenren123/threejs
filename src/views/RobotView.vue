@@ -78,7 +78,7 @@ function onRobotSelect(selected: boolean) {
   }
 }
 
-// 用户点了某个问题 → 气泡显示对应回答 + 机器人开始说话，说完自动关闭
+// 用户点了某个问题 → 气泡显示对应回答 + 机器人开始说话，说完自动关闭（纯本地固定回答）
 function askQuestion(key: QuestionKey) {
   const q = questions.find((item) => item.key === key)
   if (!q) return
@@ -90,9 +90,53 @@ function askQuestion(key: QuestionKey) {
   scheduleBubbleClose(duration)
 }
 
+// ---------- DeepSeek GLB 聊天窗 ----------
+// 点旁边 DeepSeek 模型 → 弹出自由对话窗（接后端 /api/chat）
+const deepseekChatVisible = ref(false)
+const deepseekInput = ref('')
+const deepseekMessages = ref<{ role: 'user' | 'ai'; text: string }[]>([])
+const deepseekLoading = ref(false)
+
+function openDeepseekChat() {
+  // 打开 DeepSeek 聊天窗时，先收起机器人气泡和底部选择框
+  if (bubbleTimer) {
+    clearTimeout(bubbleTimer)
+    bubbleTimer = null
+  }
+  robot?.setBubble('')
+  currentAnim.value = 'idle'
+  robot?.setAnim('idle')
+  chatPanelVisible.value = false
+  deepseekChatVisible.value = true
+}
+
+async function sendDeepseekMessage() {
+  const text = deepseekInput.value.trim()
+  if (!text || deepseekLoading.value) return
+  deepseekMessages.value.push({ role: 'user', text })
+  deepseekInput.value = ''
+  deepseekLoading.value = true
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text }),
+    })
+    const data = (await res.json()) as { answer?: string; error?: string }
+    const answer = data.answer || data.error || '（后端没连上，先假装聊两句）'
+    deepseekMessages.value.push({ role: 'ai', text: answer as string })
+  } catch (err) {
+    console.warn('[deepseek] 后端连接失败：', err)
+    deepseekMessages.value.push({ role: 'ai', text: '（后端未连接，启动 pnpm dev:server 即可真实对话）' })
+  } finally {
+    deepseekLoading.value = false
+  }
+}
+
 onMounted(() => {
   if (canvasHostRef.value) {
-    robot = createRobotScene(canvasHostRef.value, onRobotSelect)
+    robot = createRobotScene(canvasHostRef.value, onRobotSelect, openDeepseekChat)
   }
 })
 
@@ -124,6 +168,33 @@ onBeforeUnmount(() => {
         >
           {{ q.label }}
         </button>
+      </div>
+
+      <!-- DeepSeek 自由聊天窗（点旁边 GLB 模型弹出） -->
+      <div v-show="deepseekChatVisible" class="deepseek-chat-panel">
+        <div class="deepseek-header">
+          <span>🧠 DeepSeek 自由对话</span>
+          <button class="close-btn" @click="deepseekChatVisible = false">✕</button>
+        </div>
+        <div class="deepseek-messages">
+          <div
+            v-for="(m, i) in deepseekMessages"
+            :key="i"
+            class="msg"
+            :class="m.role"
+          >
+            {{ m.text }}
+          </div>
+          <div v-if="deepseekLoading" class="msg ai loading">思考中…</div>
+        </div>
+        <div class="deepseek-input-row">
+          <input
+            v-model="deepseekInput"
+            placeholder="随便问点什么…"
+            @keyup.enter="sendDeepseekMessage"
+          />
+          <button @click="sendDeepseekMessage" :disabled="deepseekLoading">发送</button>
+        </div>
       </div>
 
       <div class="robot-controls">
@@ -226,6 +297,105 @@ onBeforeUnmount(() => {
     &:hover {
       border-color: #22d3ee;
       background: rgba(34, 211, 238, 0.15);
+    }
+  }
+}
+
+// DeepSeek 自由聊天窗（浮在右侧）
+.deepseek-chat-panel {
+  position: absolute;
+  right: 30px;
+  top: 100px;
+  width: 360px;
+  max-height: 500px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 20, 35, 0.92);
+  border: 1px solid #2a4a6a;
+  border-radius: 14px;
+  z-index: 20;
+  overflow: hidden;
+
+  .deepseek-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    color: #82edf3;
+    font-size: 14px;
+    border-bottom: 1px solid #1a2a4a;
+
+    .close-btn {
+      background: none;
+      border: none;
+      color: #82edf3;
+      cursor: pointer;
+      font-size: 16px;
+    }
+  }
+
+  .deepseek-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    .msg {
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      line-height: 1.5;
+      max-width: 90%;
+
+      &.user {
+        align-self: flex-end;
+        background: rgba(34, 211, 238, 0.2);
+        color: #cdf6f9;
+      }
+      &.ai {
+        align-self: flex-start;
+        background: rgba(30, 50, 80, 0.8);
+        color: #a0c0d8;
+        &.loading {
+          opacity: 0.6;
+        }
+      }
+    }
+  }
+
+  .deepseek-input-row {
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid #1a2a4a;
+
+    input {
+      flex: 1;
+      padding: 8px 12px;
+      background: rgba(20, 40, 60, 0.85);
+      border: 1px solid #2a4a6a;
+      border-radius: 8px;
+      color: #cdf6f9;
+      font-size: 13px;
+      outline: none;
+      &:focus {
+        border-color: #22d3ee;
+      }
+    }
+
+    button {
+      padding: 8px 16px;
+      background: rgba(34, 211, 238, 0.2);
+      border: 1px solid #22d3ee;
+      border-radius: 8px;
+      color: #82edf3;
+      font-size: 13px;
+      cursor: pointer;
+      &:disabled {
+        opacity: 0.5;
+      }
     }
   }
 }
