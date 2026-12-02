@@ -477,8 +477,8 @@ a {
 }
 .unit-selector {
   position: absolute;
-  right: 103px;
-  top: 31px;
+  right: 503px;
+  top: 10px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -489,7 +489,8 @@ a {
 .unit-selector select {
   width: 150px;
   height: 29px;
-  padding: 0 18px;
+  /*  */
+  padding: 0 18px; 
   background: linear-gradient(#1a6a9f, #09213f 60%, #134d70);
   border: 1px solid #27759499;
   border-radius: 20px;

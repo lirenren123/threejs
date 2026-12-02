@@ -119,6 +119,12 @@ onBeforeUnmount(() => {
         <h1><em>VIZLAB</em> 智慧风电监管平台</h1>
         <div class="header-underlines"></div>
         <span class="home-link">⌘ <RouterLink to="/home">大屏展厅</RouterLink></span>
+        <div class="unit-selector">
+          <label>当前风机：</label>
+          <select v-model="currentUnit" @change="switchUnit">
+            <option v-for="(u, key) in units" :key="key" :value="key">{{ u.name }}</option>
+          </select>
+        </div>
       </header>
 
       <!-- ============ 左侧：风机基础信息 ============ -->
@@ -231,13 +237,6 @@ onBeforeUnmount(() => {
 
       <!-- ============ 中间：三维风机 ============ -->
       <section class="wind-center" aria-label="三维风机数字孪生">
-        <div class="unit-selector">
-          <label>当前风机：</label>
-          <select v-model="currentUnit" @change="switchUnit">
-            <option v-for="(u, key) in units" :key="key" :value="key">{{ u.name }}</option>
-          </select>
-        </div>
-
         <!-- Three.js 挂载点 -->
         <div id="turbine-host" ref="hostRef"></div>
 

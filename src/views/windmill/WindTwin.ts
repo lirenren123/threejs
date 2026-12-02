@@ -120,12 +120,12 @@ export function createWindTwin(host: HTMLElement, onPart?: (part: string) => voi
     vertexShader: `varying vec3 vN,vV,vP;varying vec2 vUv;void main(){vUv=uv;vec4 p=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=-p.xyz;vP=position;gl_Position=projectionMatrix*p;}`,
     fragmentShader: `uniform float uTime,uOpacity,uWire,uCool;varying vec3 vN,vV,vP;varying vec2 vUv;
 float line(vec2 q){vec2 d=abs(fract(q+.5)-.5)/max(fwidth(q),vec2(.0001));return 1.-smoothstep(0.,.65,min(d.x,d.y));}
-void main(){vec3 N=normalize(vN),V=normalize(vV);float f=pow(1.-abs(dot(N,V)),2.6);float grid=line(vUv*vec2(22.,14.));float stripe=pow(max(0.,dot(N,normalize(vec3(-.2,.9,.4)))),14.);float angle=dot(N,V);vec3 tint=mix(vec3(.47,.57,.68),vec3(.09,.58,.7),uCool);vec3 c=tint*.48+vec3(.79,.9,1.)*f*.9+vec3(.54,.66,.77)*grid*.28+stripe*.32;float a=uOpacity+f*.43+grid*.09+stripe*.12;float wireAlpha=grid*.4+f*.35;c=mix(c,vec3(.2,.75,.86)*(grid+f),uWire);a=mix(a,wireAlpha,uWire);gl_FragColor=vec4(c,a);}`,
+void main(){vec3 N=normalize(vN),V=normalize(vV);float f=pow(1.-abs(dot(N,V)),2.6);float grid=line(vUv*vec2(22.,14.));float stripe=pow(max(0.,dot(N,normalize(vec3(-.2,.9,.4)))),14.);float angle=dot(N,V);vec3 tint=mix(vec3(.47,.57,.68),vec3(.45,.29,.72),uCool);vec3 c=tint*.48+vec3(.79,.9,1.)*f*.9+vec3(.54,.66,.77)*grid*.28+stripe*.32;float a=uOpacity+f*.43+grid*.09+stripe*.12;float wireAlpha=grid*.4+f*.35;c=mix(c,vec3(.61,.55,1.)*(grid+f),uWire);a=mix(a,wireAlpha,uWire);gl_FragColor=vec4(c,a);}`,
   })
   const bladeGlass = glass.clone()
   bladeGlass.uniforms = { ...glassUniforms, uOpacity: { value: 0.16 } }
   const wireMaterial = new THREE.LineBasicMaterial({
-    color: 0xa0c3d2,
+    color: 0x9b8cff,
     transparent: true,
     opacity: 0.16,
     depthWrite: false,
@@ -637,7 +637,7 @@ void main(){vec3 N=normalize(vN),V=normalize(vV);float f=pow(1.-abs(dot(N,V)),2.
     if (!mo.isMesh || mo.geometry.type === 'TubeGeometry') return
     const w = new THREE.LineSegments(
       new THREE.EdgesGeometry(mo.geometry, 28),
-      new THREE.LineBasicMaterial({ color: 0x67d3df, transparent: true, opacity: 0.48 }),
+      new THREE.LineBasicMaterial({ color: 0x9b8cff, transparent: true, opacity: 0.48 }),
     )
     w.matrixAutoUpdate = false
     w.matrix.copy(mo.matrixWorld)
@@ -809,9 +809,9 @@ void main(){vec3 N=normalize(vN),V=normalize(vV);float f=pow(1.-abs(dot(N,V)),2.
       updateCamera()
     }
     explosion = THREE.MathUtils.damp(explosion, explodeTarget, 3.5, dt)
-    exploded.forEach(({ o, base, offset }) => o.position.copy(base).addScaledVector(offset, explosion))
-    casing.position.y = explosion * 2.3
-    rotor.position.x = -3.15 - explosion * 0.9
+    exploded.forEach(({ o, base, offset }) => o.position.copy(base).addScaledVector(offset, explosion * 1.8))
+    casing.position.y = explosion * 2.3 * 1.6
+    rotor.position.x = -3.15 - explosion * 0.9 * 1.6
     wireGroup.visible = wire
     if (wire)
       wireLinks.forEach(({ source, line }) => {
