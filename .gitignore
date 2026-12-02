@@ -40,3 +40,6 @@ lerna-debug.log*
 .cache/
 .tmp/
 temp/
+
+# Trae IDE 分享包（编辑器自动生成，与项目无关）
+.trae-html-share-packages/
