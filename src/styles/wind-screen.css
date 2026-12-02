@@ -336,10 +336,16 @@ a {
   width: 100%;
   text-align: left;
   gap: 19px;
-  transition: filter 0.2s;
+  transition: filter 0.2s, transform 0.2s, box-shadow 0.2s;
+  cursor: pointer;
+  border-left: 2px solid transparent;
+  padding-left: 12px;
 }
 .metric:hover {
   filter: brightness(1.35);
+  transform: translateX(4px);
+  border-left-color: #68dfe5;
+  box-shadow: -4px 0 12px #68dfe522;
 }
 .metric-art {
   width: 107px;
@@ -477,7 +483,7 @@ a {
 }
 .unit-selector {
   position: absolute;
-  right: 503px;
+  right: 620px;
   top: 10px;
   display: flex;
   align-items: center;
@@ -487,16 +493,24 @@ a {
   font-size: 14px;
 }
 .unit-selector select {
-  width: 150px;
+  width: 130px;
   height: 29px;
-  /*  */
-  padding: 0 18px; 
-  background: linear-gradient(#1a6a9f, #09213f 60%, #134d70);
+  padding: 0 28px 0 18px;
   border: 1px solid #27759499;
   border-radius: 20px;
   font-weight: 600;
   box-shadow: inset 0 1px #6ac8ef66;
   cursor: pointer;
+  /* 去掉原生箭头，自己画 */
+  appearance: none;
+  -webkit-appearance: none;
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M0 0l5 6 5-6z' fill='%2382edf3'/></svg>")
+      no-repeat right 12px center,
+    linear-gradient(#1a6a9f, #09213f 60%, #134d70);
+}
+.unit-selector select:hover {
+  border-color: #6ac8ef;
 }
 .unit-selector option {
   background: #0b1e34;
@@ -641,16 +655,22 @@ a {
 }
 .model-toolbar button {
   position: relative;
-  width: 106px;
-  height: 32px;
-  border: 1px solid #768babc4;
-  background: linear-gradient(#7e658788, #25465d77 60%, #0a8f9b77);
-  font-size: 14px;
+  width: 116px;
+  height: 44px;
+  border: 1px solid #5a7a9ab8;
+  background: linear-gradient(#1a3a52cc, #0d1f30ee);
+  font-size: 13px;
   text-shadow: 0 1px #000;
   box-shadow:
-    inset 0 1px #d6dcff66,
-    0 0 14px #0a57722b;
+    inset 0 1px #6ac8ef33,
+    0 0 10px #0a577222;
   transition: 0.25s;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
 }
 .model-toolbar button:after {
   content: '';
@@ -660,27 +680,36 @@ a {
   left: 15px;
   right: 15px;
   background: #82edf3;
-  opacity: 0.5;
+  opacity: 0.35;
+  transition: 0.25s;
 }
 .model-toolbar button span {
   display: block;
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 38px;
   font-size: 8px;
   color: #5c8395;
   letter-spacing: 1px;
-  opacity: 0;
+  opacity: 1;
   transition: 0.2s;
 }
-.model-toolbar button:hover span {
-  opacity: 1;
+.model-toolbar button:hover {
+  border-color: #6ac8ef;
+  background: linear-gradient(#1e425fcc, #10273cee);
+}
+.model-toolbar button:hover:after {
+  opacity: 0.8;
 }
 .model-toolbar button[aria-pressed='true'] {
-  background: linear-gradient(#83769888, #1b566caa 60%, #13b9c480);
-  border-color: #a5dbe5;
-  box-shadow: 0 0 18px #68dfe52b;
+  background: linear-gradient(#1a4a5ccc, #0d2f3cee);
+  border-color: #68dfe5;
+  box-shadow: 0 0 16px #68dfe533, inset 0 0 8px #68dfe511;
+}
+.model-toolbar button[aria-pressed='true']:after {
+  opacity: 1;
+  background: #68dfe5;
+  height: 3px;
+}
+.model-toolbar button[aria-pressed='true'] span {
+  color: #68dfe5;
 }
 .model-bottom-line {
   position: absolute;
@@ -802,6 +831,12 @@ a {
     transparent 83%
   );
   filter: drop-shadow(0 0 3px #2c5b6c44);
+  cursor: pointer;
+  transition: transform 0.25s, box-shadow 0.25s;
+}
+.capacity-dials button:hover {
+  transform: scale(1.08);
+  box-shadow: 0 0 20px var(--dial);
 }
 .capacity-dials button:after {
   content: '';
