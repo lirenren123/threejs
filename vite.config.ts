@@ -14,9 +14,9 @@ export default defineConfig({
     port: 5173,
     open: true,
     proxy: {
-      // /api/* 转发到 Express 后端（server/index.ts），前端永远不直接碰 key
+      // /api/* 转发到阿里云服务器（跨域已在那边解决）
       '/api': {
-        target: 'http://localhost:3001',
+        target: 'http://59.110.107.214:3777',
         changeOrigin: true,
       },
     },

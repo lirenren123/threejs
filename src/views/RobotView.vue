@@ -7,6 +7,9 @@ const stageRef = ref<HTMLElement | null>(null)
 const canvasHostRef = ref<HTMLElement | null>(null)
 useStageScale(stageRef, 1920, 1080)
 
+// API 地址：dev 走 Vite proxy（相对路径），prod 直接打阿里云服务器
+const API_BASE = import.meta.env.PROD ? 'http://59.110.107.214:3777' : ''
+
 let robot: RobotSceneHandle | null = null
 const currentAnim = ref<RobotAnimState>('idle')
 
@@ -131,7 +134,7 @@ async function sendDeepseekMessage() {
   scrollToBottom()  // 用户消息发出后立即滚到底
 
   try {
-    const res = await fetch('/api/chat', {
+    const res = await fetch(`${API_BASE}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: text }),
