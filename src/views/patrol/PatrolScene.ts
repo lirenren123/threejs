@@ -223,6 +223,17 @@ export function createPatrolScene(
       // 把它设为模型中心，相机初始就会对准模型，而不是空无一物的原点
       controls.target.copy(center);
 
+      // 立刻把相机也摆到机器人附近（而不是从原点慢慢飞过去）
+      // 保持"相机在机器人后方、高一点"的相对关系，和 tick 里的跟随逻辑一致
+      // 机器人脚下在 y=0，相机高度 2.5，后方 Z 偏移 4（比之前的 5 略近一点）
+      camera.position.set(
+        model.position.x,
+        2.5,
+        model.position.z + 4,
+      );
+      // 让相机看向机器人中心（target 已设置为 center，这里直接 lookAt 一次保险）
+      camera.lookAt(center);
+
       // 缓存所有动画 clip
       gltf.animations.forEach((clip) => {
         clips[clip.name] = clip;
