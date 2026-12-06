@@ -22,6 +22,14 @@
           <p>齿轮箱 + 3D 文字聊天面板</p>
         </div>
       </RouterLink>
+
+      <RouterLink to="/patrol" class="demo-card">
+        <div class="demo-card__icon">🛡️</div>
+        <div class="demo-card__body">
+          <h2>巡逻机器人 Patrol</h2>
+          <p>巡逻机器人 GLB 动画预览</p>
+        </div>
+      </RouterLink>
     </nav>
   </main>
 </template>
