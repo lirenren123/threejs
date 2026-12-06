@@ -12,6 +12,13 @@ export interface PatrolSceneHandle {
   setAnim: (state: PatrolAnimState) => void;
   /** 围栏区域变化回调 */
   onZoneChange?: (zone: FenceZone) => void;
+  /**
+   * 强制驱离：从机器人当前位置沿"原点→机器人"的水平方向直线推出围栏，
+   * 直到 checkZone 返回 outside 才停止。驱离期间禁用 WASD，强制播放 Run。
+   */
+  forceEject: () => void;
+  /** 驱离完成（机器人已被推出到 outside）回调 */
+  onEjectDone?: () => void;
   dispose: () => void;
 }
 
@@ -28,6 +35,10 @@ export function createPatrolScene(
   host: HTMLElement,
   onZoneChange?: (zone: FenceZone) => void,
 ): PatrolSceneHandle {
+  // 外部可注入的回调（在 handle 上赋值）
+  let userZoneChange: ((zone: FenceZone) => void) | undefined = onZoneChange;
+  let ejectDoneCb: (() => void) | undefined;
+
   // ---------- 基础三件套 ----------
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a1020);
@@ -60,7 +71,8 @@ export function createPatrolScene(
   scene.add(keyLight);
 
   // ---------- 地面网格 ----------
-  const grid = new THREE.GridHelper(80, 80, 0x2a4a6a, 0x1a2a3a);
+  // 10×10 格，每格 10 米 → 整个地面 100 米 × 100 米
+  const grid = new THREE.GridHelper(100, 100, 0x2a4a6a, 0x1a2a3a);
   scene.add(grid);
 
   // ---------- 农业园区（手写几何，不用 GLB） ----------
@@ -95,6 +107,63 @@ export function createPatrolScene(
     Run: 5,
   };
 
+  // ---------- 强制驱离状态 ----------
+  // 起点 = 机器人当前位置；方向 = 原点→机器人 的水平投影（归一化）
+  // 流程：算出最终落点（越过外圈后再多推 EJECT_EXTRA_DISTANCE 米）→ 直接瞬移 → 一帧完成
+  // 不播放 Run 动画，保持原动画（通常是 Idle）
+  const OUTER_W = 36;   // 与 FenceModel.ts 保持一致
+  const OUTER_D = 29;
+  const EJECT_EXTRA_DISTANCE = 10; // 越过外圈后再多推 10 米才停
+  let ejectActive = false; // 用于 startEject 内部去重（同一帧内重复触发时忽略）
+
+  function startEject() {
+    if (!model || ejectActive) return;
+    ejectActive = true;
+    keys.clear(); // 清掉按键，避免玩家同时干扰
+
+    const sx = model.position.x;
+    const sz = model.position.z;
+    const norm = Math.hypot(sx, sz);
+
+    // 方向向量（水平投影）
+    let dirX: number;
+    let dirZ: number;
+    if (norm < 1e-6) {
+      // 极端情况：机器人刚好在原点，随便选 +X
+      dirX = 1;
+      dirZ = 0;
+    } else {
+      dirX = sx / norm;
+      dirZ = sz / norm;
+    }
+
+    // 沿方向走到外圈边界需要的距离
+    // 当 |x|=OUTER_W 或 |z|=OUTER_D 任一满足 → checkZone 返回 outside
+    // 用 Math.max(0, ...) 钳制：如果起点已经 outside（理论上不会触发），
+    // 也保证至少往外推 EJECT_EXTRA_DISTANCE 米，不会越推越近
+    let tX = Infinity;
+    if (Math.abs(dirX) > 1e-6) {
+      tX = (OUTER_W - Math.abs(sx)) / Math.abs(dirX);
+    }
+    let tZ = Infinity;
+    if (Math.abs(dirZ) > 1e-6) {
+      tZ = (OUTER_D - Math.abs(sz)) / Math.abs(dirZ);
+    }
+    const distToOutside = Math.max(0, Math.min(tX, tZ));
+    const totalDist = distToOutside + EJECT_EXTRA_DISTANCE;
+
+    // 直接瞬移到最终落点（不改 Y）
+    model.position.x = sx + dirX * totalDist;
+    model.position.z = sz + dirZ * totalDist;
+
+    // 朝向顺着推出方向（Soldier 默认朝 -Z，加 PI 补偿）
+    model.rotation.y = Math.atan2(dirX, dirZ) + Math.PI;
+
+    // 一帧完成，立刻通知外部；ejectActive 保持 true 直到机器人走回 outside
+    // （通过 tick 里 checkZone 自动重置，避免倒计时期间 Vue 重复触发）
+    ejectDoneCb?.();
+  }
+
   loader.load(
     "/models/Soldier.glb",
     (gltf) => {
@@ -119,6 +188,37 @@ export function createPatrolScene(
         bbox.setFromObject(model);
         bbox.getCenter(center);
       }
+
+      // ----- 初始位置：不在原点，放到外圈外 5~6 米的随机方向 -----
+      // 思路：随机选一个象限方向 (±, ±)，再沿该方向走到 |x|>OUTER_W 或 |z|>OUTER_D
+      //      再随机加 5~6 米外推距离，确保落在 outside 区域
+      function spawnOutsideFence() {
+        const margin = 5 + Math.random(); // 5~6 米
+        const signX = Math.random() < 0.5 ? -1 : 1;
+        const signZ = Math.random() < 0.5 ? -1 : 1;
+        // 优先把机器人沿 X 方向推出（这样 X 距离 = OUTER_W + margin，Z 随机一个小值）
+        // 也可以偶尔沿 Z 推，让方向更多样
+        const pushAlongX = Math.random() < 0.5;
+        if (pushAlongX) {
+          return {
+            x: signX * (OUTER_W + margin),
+            z: signZ * (Math.random() * OUTER_D * 0.6), // Z 方向留在 ±OUTER_D*0.6 内，避免太靠边
+          };
+        } else {
+          return {
+            x: signX * (Math.random() * OUTER_W * 0.6),
+            z: signZ * (OUTER_D + margin),
+          };
+        }
+      }
+      const spawn = spawnOutsideFence();
+      model.position.x = spawn.x;
+      model.position.z = spawn.z;
+      // 摆好位置后重算一次 center（相机对准用）
+      bbox.setFromObject(model);
+      bbox.getCenter(center);
+      console.log(`[patrol] 出生点：(x=${spawn.x.toFixed(1)}, z=${spawn.z.toFixed(1)})`);
+
       // controls.target = OrbitControls 的"视角中心"
       // 把它设为模型中心，相机初始就会对准模型，而不是空无一物的原点
       controls.target.copy(center);
@@ -196,11 +296,16 @@ export function createPatrolScene(
       const zone = checkZone(model.position.x, model.position.z);
       if (zone !== currentZone) {
         currentZone = zone;
-        onZoneChange?.(zone);
+        userZoneChange?.(zone);
+      }
+      // 机器人回到 outside 时解锁 ejectActive，允许下次再次触发驱离
+      if (zone === "outside" && ejectActive) {
+        ejectActive = false;
       }
     }
 
     if (model && mixer) {
+      // 驱离是一帧内完成的瞬移，这里只需处理玩家 WASD 移动
       const moveDir = getMoveDirection();
       const isMoving = moveDir.lengthSq() > 0;
 
@@ -264,7 +369,8 @@ export function createPatrolScene(
     }
   }
 
-  return {
+  // handle 用 getter/setter 暴露，保证外部赋值会同步到闭包内变量
+  const handle: PatrolSceneHandle = {
     setAnim(state: PatrolAnimState) {
       selectedAnim = state;
       // 如果不在移动，立即切换
@@ -272,6 +378,23 @@ export function createPatrolScene(
         playAnim(state);
       }
     },
+    forceEject() {
+      startEject();
+    },
     dispose,
+    get onZoneChange() {
+      return userZoneChange;
+    },
+    set onZoneChange(cb) {
+      userZoneChange = cb;
+    },
+    get onEjectDone() {
+      return ejectDoneCb;
+    },
+    set onEjectDone(cb) {
+      ejectDoneCb = cb;
+    },
   };
+
+  return handle;
 }

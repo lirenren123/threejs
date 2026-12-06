@@ -48,7 +48,8 @@ function startCountdown() {
       if (countdownTimer) clearInterval(countdownTimer);
       countdownTimer = null;
       showCountdown.value = false;
-      // TODO: 后续实现强制移走机器人，这里先提示
+      // 倒计时结束 → 触发强制驱离（场景会沿着"原点→机器人"的方向把它推出围栏）
+      patrol?.forceEject();
     }
   }, 1000);
 }
@@ -102,6 +103,12 @@ function handleZoneChange(zone: FenceZone) {
 onMounted(() => {
   if (canvasHostRef.value) {
     patrol = createPatrolScene(canvasHostRef.value, handleZoneChange);
+    // 驱离完成 → 关掉所有告警 UI（此时机器人已经在 outside，区域检测也会自然切到 outside）
+    patrol.onEjectDone = () => {
+      showAlert.value = false;
+      showCountdown.value = false;
+      if (alertTimer) clearTimeout(alertTimer);
+    };
     patrol.setAnim(currentAnim.value);
   }
 });
