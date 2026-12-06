@@ -2,12 +2,16 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { buildCampus } from "./CampusModel";
+import { buildFence, checkZone } from "./FenceModel";
 
 export type PatrolAnimState = "Idle" | "Walk" | "Run";
+export type FenceZone = "outside" | "warning" | "danger";
 
 export interface PatrolSceneHandle {
   /** 切换默认动画（Idle / Walk / Run） */
   setAnim: (state: PatrolAnimState) => void;
+  /** 围栏区域变化回调 */
+  onZoneChange?: (zone: FenceZone) => void;
   dispose: () => void;
 }
 
@@ -22,6 +26,7 @@ export interface PatrolSceneHandle {
  */
 export function createPatrolScene(
   host: HTMLElement,
+  onZoneChange?: (zone: FenceZone) => void,
 ): PatrolSceneHandle {
   // ---------- 基础三件套 ----------
   const scene = new THREE.Scene();
@@ -55,12 +60,19 @@ export function createPatrolScene(
   scene.add(keyLight);
 
   // ---------- 地面网格 ----------
-  const grid = new THREE.GridHelper(40, 40, 0x2a4a6a, 0x1a2a3a);
+  const grid = new THREE.GridHelper(80, 80, 0x2a4a6a, 0x1a2a3a);
   scene.add(grid);
 
   // ---------- 农业园区（手写几何，不用 GLB） ----------
   const campus = buildCampus();
   scene.add(campus.root);
+
+  // ---------- 电子围栏 ----------
+  const fence = buildFence();
+  scene.add(fence.root);
+
+  // 区域检测状态
+  let currentZone: FenceZone = "outside";
 
   // ---------- 加载 GLB ----------
   const loader = new GLTFLoader();
@@ -175,6 +187,18 @@ export function createPatrolScene(
 
     // 园区动画更新（水面、风机、无人机）
     campus.update(t);
+
+    // 围栏动画更新（闪烁）
+    fence.update(t);
+
+    if (model) {
+      // 检测机器人当前所在区域
+      const zone = checkZone(model.position.x, model.position.z);
+      if (zone !== currentZone) {
+        currentZone = zone;
+        onZoneChange?.(zone);
+      }
+    }
 
     if (model && mixer) {
       const moveDir = getMoveDirection();
