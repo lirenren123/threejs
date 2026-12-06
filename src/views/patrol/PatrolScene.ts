@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { buildCampus } from "./CampusModel";
 
 export type PatrolAnimState = "Idle" | "Walk" | "Run";
 
@@ -56,6 +57,10 @@ export function createPatrolScene(
   // ---------- 地面网格 ----------
   const grid = new THREE.GridHelper(40, 40, 0x2a4a6a, 0x1a2a3a);
   scene.add(grid);
+
+  // ---------- 农业园区（手写几何，不用 GLB） ----------
+  const campus = buildCampus();
+  scene.add(campus.root);
 
   // ---------- 加载 GLB ----------
   const loader = new GLTFLoader();
@@ -166,6 +171,10 @@ export function createPatrolScene(
   function tick() {
     rafId = requestAnimationFrame(tick);
     const dt = Math.min(clock.getDelta(), 0.05); // 防止切 tab 后 dt 过大
+    const t = clock.elapsedTime;
+
+    // 园区动画更新（水面、风机、无人机）
+    campus.update(t);
 
     if (model && mixer) {
       const moveDir = getMoveDirection();
