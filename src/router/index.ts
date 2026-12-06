@@ -22,6 +22,12 @@ const routes: RouteRecordRaw[] = [
     name: 'Robot',
     component: () => import('@/views/RobotView.vue'),
     meta: { title: '机器人聊天 Robot' }
+  },
+  {
+    path: '/patrol',
+    name: 'Patrol',
+    component: () => import('@/views/PatrolView.vue'),
+    meta: { title: '巡逻机器人 Patrol' }
   }
 ]
 

@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, type Ref } from 'vue'
+import { onBeforeUnmount, onMounted, type Ref } from "vue";
 
 /**
  * 大屏等比缩放 composable（移植自 three-screen-lab 的 VizLabRuntime.mountStage）
@@ -16,25 +16,30 @@ export function useStageScale(
   designHeight = 1080,
   onResize?: (scale: number) => void,
 ) {
-  let cleanup: (() => void) | null = null
+  let cleanup: (() => void) | null = null;
 
   const fit = () => {
-    const el = stageRef.value
-    if (!el) return
-    const scale = Math.min(window.innerWidth / designWidth, window.innerHeight / designHeight)
-    el.style.transform = `translate(-50%, -50%) scale(${scale})`
-    onResize?.(scale)
-  }
+    const el = stageRef.value;
+    if (!el) return;
+    const scale = Math.min(
+      window.innerWidth / designWidth,
+      window.innerHeight / designHeight,
+    );
+    el.style.transform = `translate(-50%, -50%) scale(${scale})`;
+    onResize?.(scale);
+  };
 
   onMounted(() => {
-    if (!stageRef.value) return
-    window.addEventListener('resize', fit, { passive: true })
-    fit()
-    cleanup = () => window.removeEventListener('resize', fit)
-  })
+    if (!stageRef.value) return;
+    window.addEventListener("resize", fit, {
+      passive: true, // 避免阻塞渲染
+    });
+    fit();
+    cleanup = () => window.removeEventListener("resize", fit);
+  });
 
   onBeforeUnmount(() => {
-    cleanup?.()
-    cleanup = null
-  })
+    cleanup?.();
+    cleanup = null;
+  });
 }
