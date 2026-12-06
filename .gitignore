@@ -1,1 +1,9 @@
 node_modules
+.idea
+.vscode
+.next
+.nuxt
+.output
+.vite
+.screenshots
+.DS_Store
