@@ -2,17 +2,22 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
+export type PatrolAnimState = "Idle" | "Walk" | "Run";
+
 export interface PatrolSceneHandle {
+  /** 切换默认动画（Idle / Walk / Run） */
+  setAnim: (state: PatrolAnimState) => void;
   dispose: () => void;
 }
 
 /**
- * 巡逻机器人展示场景（极简版）
+ * 巡逻机器人场景
  *
- * 目标：
- * - 只加载 patrol_robot.glb 到场景
- * - 自动播放 GLB 内所有动画，方便用户确认有哪些动画可用
- * - 不做结构化拆分、不做操作面板、不做 UI 联动
+ * - WASD / 方向键控制移动
+ * - 移动时播放选中的动画（默认 Run）
+ * - 松开按键自动回 Idle
+ * - 模型自动转向面对移动方向
+ * - 第三人称相机平滑跟随（OrbitControls 仍可拖拽旋转视角）
  */
 export function createPatrolScene(
   host: HTMLElement,
@@ -27,68 +32,179 @@ export function createPatrolScene(
     0.1,
     200,
   );
-  camera.position.set(0, 2.5, 7);
-  camera.lookAt(0, 1, 0);
+  camera.position.set(0, 2.5, 5); // 相机初始位置：离模型更近（Z=5）
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(host.clientWidth, host.clientHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   host.appendChild(renderer.domElement);
 
-  // 拖拽旋转视角
+  // 第三人称相机跟随（OrbitControls 还能旋转）
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, 1, 0);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.minDistance = 3;
-  controls.maxDistance = 30;
+  controls.maxDistance = 20;
+  controls.maxPolarAngle = Math.PI / 2.2; // 不让钻到地下
 
-  // ---------- 灯光（基础打光，够看动画就行） ----------
+  // ---------- 灯光 ----------
   scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-
   const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
   keyLight.position.set(5, 8, 5);
   scene.add(keyLight);
 
-  // ---------- 地面（简单网格，仅定位参考） ----------
-  const grid = new THREE.GridHelper(20, 20, 0x2a4a6a, 0x1a2a3a);
-  grid.position.y = 0;
+  // ---------- 地面网格 ----------
+  const grid = new THREE.GridHelper(40, 40, 0x2a4a6a, 0x1a2a3a);
   scene.add(grid);
 
-  // ---------- 加载巡逻机器人 GLB ----------
+  // ---------- 加载 GLB ----------
   const loader = new GLTFLoader();
   let mixer: THREE.AnimationMixer | null = null;
+  let model: THREE.Group | null = null;
   const clock = new THREE.Clock();
 
-  loader.load("/models/patrol_robot.glb", (gltf) => {
-    const model = gltf.scene;
-    // 自适应尺寸：让模型大概 2 米高（先按默认尺寸，用户看到不对再调）
-    model.position.set(0, 0, 0);
-    scene.add(model);
+  // 所有动画 clip（按名字索引）
+  const clips: Record<string, THREE.AnimationClip> = {};
+  // 当前播放的 action
+  let currentAction: THREE.AnimationAction | null = null;
+  // 用户选的默认动画（Idle / Walk / Run）
+  let selectedAnim: PatrolAnimState = "Run";
 
-    // 列出所有动画，方便用户确认
-    console.log(
-      "[patrol] GLB 内动画列表：",
-      gltf.animations.map((a) => ({ name: a.name, duration: a.duration })),
-    );
+  // 移动相关状态
+  const keys = new Set<string>();
+  const MOVE_SPEED: Record<PatrolAnimState, number> = {
+    Idle: 0,
+    Walk: 2.5,
+    Run: 5,
+  };
 
-    // 自动播放所有动画（同时叠播）
-    if (gltf.animations.length > 0) {
-      mixer = new THREE.AnimationMixer(model);
+  loader.load(
+    "/models/Soldier.glb",
+    (gltf) => {
+      model = gltf.scene;
+      scene.add(model);
+
+      // 自适应相机对准模型
+      // Box3：三维轴对齐包围盒，相当于一个刚好包住整个模型的"看不见的长方体"
+      // setFromObject(model)：递归遍历模型所有 Mesh，算出这个盒子的 min/max 坐标
+      // 目的：不管 GLB 模型原点在哪、尺寸多大，都能自动算出中心点，把相机对准它
+      const bbox = new THREE.Box3().setFromObject(model);
+      // Vector3：三维向量 (x, y, z)，用来接收计算结果
+      const size = new THREE.Vector3();   // 接收模型宽/高/深
+      const center = new THREE.Vector3(); // 接收模型中心点坐标
+      bbox.getSize(size);    // 算出盒子的长宽高，存进 size
+      bbox.getCenter(center); // 算出盒子的中心点 (min+max)/2，存进 center
+      // 把模型脚底对齐 y=0（地面）：如果脚底不在 y=0 就往下挪
+      const footY = bbox.min.y;
+      if (Math.abs(footY) > 0.01) {
+        model.position.y -= footY;
+        // 脚底对齐后要重新算一次 center，否则相机对偏了
+        bbox.setFromObject(model);
+        bbox.getCenter(center);
+      }
+      // controls.target = OrbitControls 的"视角中心"
+      // 把它设为模型中心，相机初始就会对准模型，而不是空无一物的原点
+      controls.target.copy(center);
+
+      // 缓存所有动画 clip
       gltf.animations.forEach((clip) => {
-        mixer!.clipAction(clip).play();
+        clips[clip.name] = clip;
       });
-    } else {
-      console.warn("[patrol] GLB 内没有动画 clips，只有静态模型");
-    }
-  });
+      console.log("[patrol] 可用动画：", Object.keys(clips));
+
+      // 初始化 mixer，默认播放选中的动画
+      mixer = new THREE.AnimationMixer(model);
+      playAnim(selectedAnim);
+    },
+    undefined,
+    (err) => console.error("[patrol] GLB 加载失败：", err),
+  );
+
+  /** 切换动画（带淡入淡出混合） */
+  function playAnim(name: PatrolAnimState) {
+    if (!mixer || !clips[name]) return;
+    const next = mixer.clipAction(clips[name]);
+    if (currentAction === next) return;
+
+    next.reset().fadeIn(0.2).play();
+    if (currentAction) currentAction.fadeOut(0.2);
+    currentAction = next;
+  }
+
+  // ---------- 键盘监听 ----------
+  function onKeyDown(e: KeyboardEvent) {
+    keys.add(e.code);
+  }
+  function onKeyUp(e: KeyboardEvent) {
+    keys.delete(e.code);
+  }
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", onKeyUp);
+
+  /** 计算本帧移动方向（基于相机朝向） */
+  function getMoveDirection(): THREE.Vector3 {
+    const dir = new THREE.Vector3();
+    // 相机前方（水平投影）
+    const camForward = new THREE.Vector3();
+    camera.getWorldDirection(camForward);
+    camForward.y = 0;
+    camForward.normalize();
+    // 相机右方
+    const camRight = new THREE.Vector3().crossVectors(camForward, new THREE.Vector3(0, 1, 0)).normalize();
+
+    if (keys.has("KeyW") || keys.has("ArrowUp")) dir.add(camForward);
+    if (keys.has("KeyS") || keys.has("ArrowDown")) dir.sub(camForward);
+    if (keys.has("KeyD") || keys.has("ArrowRight")) dir.add(camRight);
+    if (keys.has("KeyA") || keys.has("ArrowLeft")) dir.sub(camRight);
+
+    if (dir.length() > 0) dir.normalize();
+    return dir;
+  }
 
   // ---------- 渲染循环 ----------
   let rafId = 0;
   function tick() {
     rafId = requestAnimationFrame(tick);
-    const dt = clock.getDelta();
-    if (mixer) mixer.update(dt);
+    const dt = Math.min(clock.getDelta(), 0.05); // 防止切 tab 后 dt 过大
+
+    if (model && mixer) {
+      const moveDir = getMoveDirection();
+      const isMoving = moveDir.lengthSq() > 0;
+
+      if (isMoving) {
+        // 按当前选中动画的速度移动
+        const speed = MOVE_SPEED[selectedAnim];
+        model.position.add(moveDir.clone().multiplyScalar(speed * dt));
+
+        // 平滑转向面对移动方向（Soldier 默认朝 -Z，加 PI 补偿让它正面朝前）
+        const targetAngle = Math.atan2(moveDir.x, moveDir.z) + Math.PI;
+        const currentAngle = model.rotation.y;
+        let diff = targetAngle - currentAngle;
+        // 归一化到 [-PI, PI]
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        model.rotation.y = currentAngle + diff * Math.min(1, dt * 10);
+
+        // 移动时播放选中的动画
+        playAnim(selectedAnim);
+      } else {
+        // 没按键 → 回 Idle
+        playAnim("Idle");
+      }
+
+      mixer.update(dt);
+
+      // 相机跟随：target 对准模型，相机同步平移（距离永远不变）
+      // 核心思路：算出 target 要移动的量，相机也移动同样的量 → 相对偏移不变
+      const dx = model.position.x - controls.target.x;
+      const dz = model.position.z - controls.target.z;
+      controls.target.x = model.position.x;
+      controls.target.z = model.position.z;
+      // 相机也平移同样的量（保持旋转视角，但距离不变）
+      camera.position.x += dx;
+      camera.position.z += dz;
+    }
+
     controls.update();
     renderer.render(scene, camera);
   }
@@ -96,17 +212,17 @@ export function createPatrolScene(
 
   // ---------- 自适应 ----------
   function onResize() {
-    const w = host.clientWidth;
-    const h = host.clientHeight;
-    camera.aspect = w / h;
+    camera.aspect = host.clientWidth / host.clientHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+    renderer.setSize(host.clientWidth, host.clientHeight);
   }
   window.addEventListener("resize", onResize);
 
   // ---------- 清理 ----------
   function dispose() {
     cancelAnimationFrame(rafId);
+    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("resize", onResize);
     controls.dispose();
     renderer.dispose();
@@ -115,5 +231,14 @@ export function createPatrolScene(
     }
   }
 
-  return { dispose };
+  return {
+    setAnim(state: PatrolAnimState) {
+      selectedAnim = state;
+      // 如果不在移动，立即切换
+      if (!model || getMoveDirection().lengthSq() === 0) {
+        playAnim(state);
+      }
+    },
+    dispose,
+  };
 }
