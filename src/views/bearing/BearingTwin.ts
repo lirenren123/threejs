@@ -14,9 +14,9 @@ import * as THREE from "three";
 const MM = 0.001;
 const DIM = {
   r1: 12.5 * MM,   // 内圈内孔半径
-  r2: 15.5 * MM,   // 内圈外半径（内滚道底）
+  r2: 15.5 * MM,   // 内圈外半径（内滚道底，留 1.3mm 间隙避免视觉穿模）
   Rp: 19.47 * MM,  // 钢球中心节圆半径
-  r3: 23.44 * MM,  // 外圈内半径（外滚道底）
+  r3: 23.5 * MM,   // 外圈内半径（外滚道底，留 1.3mm 间隙避免视觉穿模）
   r4: 26.0 * MM,   // 外圈外半径
   B: 15 * MM,      // 宽度
   ballR: 3.97 * MM,// 钢球半径
@@ -57,10 +57,10 @@ export function createBearingTwin(
   key.position.set(0.05, 0.08, 0.1);
   scene.add(key);
 
-  // ======================= 材质（对齐参考图颜色） =======================
-  const cyanMat = new THREE.MeshLambertMaterial({ color: 0x40c4ff });   // 内/外圈 青色
-  const ballMat = new THREE.MeshLambertMaterial({ color: 0xd4af37 });   // 钢球 黄色
-  const cageMat = new THREE.MeshLambertMaterial({ color: 0x888888 });    // 保持架 灰色细环
+  // ======================= 材质（对齐参考图颜色，双面渲染） =======================
+  const cyanMat = new THREE.MeshLambertMaterial({ color: 0x40c4ff, side: THREE.DoubleSide });
+  const ballMat = new THREE.MeshLambertMaterial({ color: 0xd4af37, side: THREE.DoubleSide });
+  const cageMat = new THREE.MeshLambertMaterial({ color: 0x888888, side: THREE.DoubleSide });
 
   // ======================= 扁平圆环工具 =======================
   function makeFlatRing(innerR: number, outerR: number, height: number) {

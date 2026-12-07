@@ -1,50 +1,116 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { createBearingTwin, type BearingTwinHandle } from './bearing/BearingTwin'
+import {
+  BearingPhysicsSim,
+  formatDuration,
+  type BearingState,
+} from './bearing/BearingPhysics'
 
 // ======================= 3D 容器 =======================
 const hostRef = ref<HTMLDivElement | null>(null)
 let twin: BearingTwinHandle | null = null
 
 // ======================= 控制面板参数 =======================
-// 这些参数会喂给物理模型（当前先绑转速，其余后续接入 ISO 281 公式）
-const params = ref({
-  rpm: 60,            // 内圈转速 RPM（默认慢速，方便观察）
-  radialLoad: 5000,   // 径向载荷 N
-  ambientTemp: 25,    // 环境温度 °C
-  humidity: 50,       // 湿度 %（影响污染系数）
-  simSpeed: 1,        // 仿真倍率 1x = 实时
+const params = reactive({
+  rpm: 60,
+  radialLoad: 5000,
+  ambientTemp: 25,
+  humidity: 50,
+  simSpeed: 1,
 })
 
 const state = ref({
-  running: false,   // ← 默认不转，点运行才转
+  running: false,
   explode: false,
   wire: false,
 })
+
+// ======================= 物理仿真器 =======================
+let sim: BearingPhysicsSim | null = null
+
+// 实时输出给页面
+const output = reactive<BearingState>({
+  simTimeSec: 0,
+  bearingTemp: params.ambientTemp,
+  remainingLifePct: 100,
+  status: 'normal',
+  heatPower: 0,
+  coolPower: 0,
+})
+
+let rafId = 0
+let lastRealTime = 0
+
+function loop(t: number) {
+  rafId = requestAnimationFrame(loop)
+  if (!sim) return
+  const realDt = lastRealTime ? (t - lastRealTime) / 1000 : 0
+  lastRealTime = t
+
+  if (state.value.running) {
+    sim.updateInputs({ ...params })
+    sim.step(realDt)
+    const s = sim.getState()
+    output.simTimeSec = s.simTimeSec
+    output.bearingTemp = s.bearingTemp
+    output.remainingLifePct = s.remainingLifePct
+    output.status = s.status
+    output.heatPower = s.heatPower
+    output.coolPower = s.coolPower
+  }
+}
 
 function toggle(key: 'running' | 'explode' | 'wire') {
   state.value[key] = !state.value[key]
   const v = state.value[key]
   switch (key) {
-    case 'running': twin?.setRunning(v); break
-    case 'explode': twin?.setExplode(v); break
-    case 'wire': twin?.setWire(v); break
+    case 'running':
+      twin?.setRunning(v)
+      break
+    case 'explode':
+      twin?.setExplode(v)
+      break
+    case 'wire':
+      twin?.setWire(v)
+      break
   }
 }
 
-function applyRpm() {
-  twin?.setRpm(params.value.rpm)
+function resetSim() {
+  sim?.reset()
+  twin?.setRpm(params.rpm)
+  const s = sim?.getState()
+  if (s) Object.assign(output, s)
+}
+
+// ======================= 状态文案 =======================
+const statusText: Record<BearingState['status'], string> = {
+  normal: '正常',
+  wear: '磨损加剧',
+  critical: '接近失效',
+  failed: '已失效',
+}
+const statusColor: Record<BearingState['status'], string> = {
+  normal: '#4ade80',
+  wear: '#fbbf24',
+  critical: '#fb923c',
+  failed: '#ef4444',
 }
 
 // ======================= 生命周期 =======================
 onMounted(() => {
   if (!hostRef.value) return
   twin = createBearingTwin(hostRef.value)
+  sim = new BearingPhysicsSim({ ...params })
+  rafId = requestAnimationFrame(loop)
 })
 
 onBeforeUnmount(() => {
+  cancelAnimationFrame(rafId)
   twin?.dispose()
   twin = null
+  sim = null
 })
 </script>
 
@@ -83,7 +149,7 @@ onBeforeUnmount(() => {
               v-model.number="params.rpm"
               min="0"
               max="10000"
-              @change="applyRpm"
+              @change="twin?.setRpm(params.rpm)"
             />
           </label>
 
@@ -118,26 +184,32 @@ onBeforeUnmount(() => {
           </label>
         </section>
 
-        <!-- 实时输出（先放占位，后面接物理公式） -->
+        <!-- 实时输出 -->
         <section class="bp-card">
           <h2>实时输出 <small>Outputs</small></h2>
           <div class="bp-output">
             <div>
               <span>当前温度</span>
-              <b>--.- °C</b>
+              <b>{{ output.bearingTemp.toFixed(1) }} °C</b>
             </div>
             <div>
               <span>已运行</span>
-              <b>00:00:00</b>
+              <b>{{ formatDuration(output.simTimeSec) }}</b>
             </div>
             <div>
               <span>剩余寿命</span>
-              <b>--%</b>
+              <b>{{ output.remainingLifePct.toFixed(1) }} %</b>
             </div>
             <div>
               <span>状态</span>
-              <b class="bp-ok">待接入物理模型</b>
+              <b :style="{ color: statusColor[output.status] }">
+                {{ statusText[output.status] }}
+              </b>
             </div>
+          </div>
+          <div class="bp-power">
+            <span>生热 {{ output.heatPower.toFixed(2) }} W</span>
+            <span>散热 {{ output.coolPower.toFixed(2) }} W</span>
           </div>
         </section>
 
@@ -153,6 +225,9 @@ onBeforeUnmount(() => {
             </button>
             <button @click="toggle('wire')" :aria-pressed="state.wire">
               线框模式
+            </button>
+            <button @click="resetSim" style="background:#64748b">
+              重置
             </button>
           </div>
         </section>
@@ -302,6 +377,16 @@ onBeforeUnmount(() => {
   .bp-ok {
     color: #fbbf24;
   }
+}
+
+.bp-power {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #334155;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #64748b;
 }
 
 .bp-buttons {
