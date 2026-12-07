@@ -28,6 +28,12 @@ const routes: RouteRecordRaw[] = [
     name: 'Patrol',
     component: () => import('@/views/PatrolView.vue'),
     meta: { title: '巡逻机器人 Patrol' }
+  },
+  {
+    path: '/bearing',
+    name: 'Bearing',
+    component: () => import('@/views/BearingView.vue'),
+    meta: { title: '轴承仿真 Bearing' }
   }
 ]
 

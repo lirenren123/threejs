@@ -30,6 +30,14 @@
           <p>巡逻机器人 GLB 动画预览</p>
         </div>
       </RouterLink>
+
+      <RouterLink to="/bearing" class="demo-card">
+        <div class="demo-card__icon">⚙️</div>
+        <div class="demo-card__body">
+          <h2>轴承仿真 Bearing</h2>
+          <p>6205 深沟球轴承 · 物理寿命仿真</p>
+        </div>
+      </RouterLink>
     </nav>
   </main>
 </template>
