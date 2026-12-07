@@ -4,6 +4,7 @@ import { createBearingTwin, type BearingTwinHandle } from './bearing/BearingTwin
 import {
   BearingPhysicsSim,
   formatDuration,
+  ISO_VG,
   type BearingState,
 } from './bearing/BearingPhysics'
 
@@ -15,9 +16,11 @@ let twin: BearingTwinHandle | null = null
 const params = reactive({
   rpm: 60,
   radialLoad: 5000,
+  axialLoad: 0,
   ambientTemp: 25,
   humidity: 50,
   simSpeed: 1,
+  lubricant: 'VG46' as keyof typeof ISO_VG,
 })
 
 const state = ref({
@@ -34,9 +37,12 @@ const output = reactive<BearingState>({
   simTimeSec: 0,
   bearingTemp: params.ambientTemp,
   remainingLifePct: 100,
+  l10LifeHours: 0,
   status: 'normal',
   heatPower: 0,
   coolPower: 0,
+  kappa: 1,
+  nuActual: ISO_VG[params.lubricant],
 })
 
 let rafId = 0
@@ -52,12 +58,7 @@ function loop(t: number) {
     sim.updateInputs({ ...params })
     sim.step(realDt)
     const s = sim.getState()
-    output.simTimeSec = s.simTimeSec
-    output.bearingTemp = s.bearingTemp
-    output.remainingLifePct = s.remainingLifePct
-    output.status = s.status
-    output.heatPower = s.heatPower
-    output.coolPower = s.coolPower
+    Object.assign(output, s)
   }
 }
 
@@ -159,6 +160,11 @@ onBeforeUnmount(() => {
           </label>
 
           <label class="bp-row">
+            <span>轴向载荷 (N)</span>
+            <input type="number" v-model.number="params.axialLoad" min="0" />
+          </label>
+
+          <label class="bp-row">
             <span>环境温度 (°C)</span>
             <input type="number" v-model.number="params.ambientTemp" />
           </label>
@@ -171,6 +177,13 @@ onBeforeUnmount(() => {
               min="0"
               max="100"
             />
+          </label>
+
+          <label class="bp-row">
+            <span>润滑等级</span>
+            <select v-model="params.lubricant">
+              <option v-for="(v, k) in ISO_VG" :key="k" :value="k">{{ k }}（{{ v }} cSt）</option>
+            </select>
           </label>
 
           <label class="bp-row">
@@ -199,6 +212,18 @@ onBeforeUnmount(() => {
             <div>
               <span>剩余寿命</span>
               <b>{{ output.remainingLifePct.toFixed(1) }} %</b>
+            </div>
+            <div>
+              <span>L10 预测</span>
+              <b>{{ output.l10LifeHours.toFixed(0) }} h</b>
+            </div>
+            <div>
+              <span>粘度比 κ</span>
+              <b>{{ output.kappa.toFixed(2) }}</b>
+            </div>
+            <div>
+              <span>实际粘度</span>
+              <b>{{ output.nuActual.toFixed(1) }} cSt</b>
             </div>
             <div>
               <span>状态</span>
