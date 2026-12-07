@@ -19,6 +19,8 @@ export interface PatrolSceneHandle {
   forceEject: () => void;
   /** 驱离完成（机器人已被推出到 outside）回调 */
   onEjectDone?: () => void;
+  /** GLB 模型加载完成回调（用于关闭 loading 遮罩） */
+  onReady?: () => void;
   dispose: () => void;
 }
 
@@ -38,6 +40,7 @@ export function createPatrolScene(
   // 外部可注入的回调（在 handle 上赋值）
   let userZoneChange: ((zone: FenceZone) => void) | undefined = onZoneChange;
   let ejectDoneCb: (() => void) | undefined;
+  let readyCb: (() => void) | undefined;
 
   // ---------- 基础三件套 ----------
   const scene = new THREE.Scene();
@@ -243,9 +246,16 @@ export function createPatrolScene(
       // 初始化 mixer，默认播放选中的动画
       mixer = new THREE.AnimationMixer(model);
       playAnim(selectedAnim);
+
+      // 通知外部：GLB 已加载完成，可以关闭 loading 遮罩
+      readyCb?.();
     },
     undefined,
-    (err) => console.error("[patrol] GLB 加载失败：", err),
+    (err) => {
+      console.error("[patrol] GLB 加载失败：", err);
+      // 加载失败也通知外部，避免 loading 永远转下去
+      readyCb?.();
+    },
   );
 
   /** 切换动画（带淡入淡出混合） */
@@ -404,6 +414,12 @@ export function createPatrolScene(
     },
     set onEjectDone(cb) {
       ejectDoneCb = cb;
+    },
+    get onReady() {
+      return readyCb;
+    },
+    set onReady(cb) {
+      readyCb = cb;
     },
   };
 

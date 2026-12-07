@@ -26,6 +26,9 @@ const countdownNum = ref(3);
 let dangerStayTimer: ReturnType<typeof setTimeout> | null = null;
 let countdownTimer: ReturnType<typeof setInterval> | null = null;
 
+// GLB 模型加载状态（loading 遮罩）
+const sceneReady = ref(false);
+
 const buttons: { label: string; state: PatrolAnimState }[] = [
   { label: "🧍 待机 Idle", state: "Idle" },
   { label: "🚶 走路 Walk", state: "Walk" },
@@ -109,6 +112,12 @@ onMounted(() => {
       showCountdown.value = false;
       if (alertTimer) clearTimeout(alertTimer);
     };
+    // GLB 加载完成 → 关闭 loading 遮罩（额外停留 500ms 避免闪屏）
+    patrol.onReady = () => {
+      setTimeout(() => {
+        sceneReady.value = true;
+      }, 500);
+    };
     patrol.setAnim(currentAnim.value);
   }
 });
@@ -134,6 +143,33 @@ onBeforeUnmount(() => {
       </header>
 
       <div ref="canvasHostRef" class="patrol-canvas-host"></div>
+
+      <!-- GLB 加载遮罩（模型未加载完成时全屏覆盖） -->
+      <transition name="fade">
+        <div v-if="!sceneReady" class="loading-mask">
+          <div class="loading-box">
+            <svg class="loading-spinner" viewBox="0 0 50 50">
+              <circle
+                class="loading-track"
+                cx="25"
+                cy="25"
+                r="20"
+                fill="none"
+                stroke-width="4"
+              />
+              <circle
+                class="loading-head"
+                cx="25"
+                cy="25"
+                r="20"
+                fill="none"
+                stroke-width="4"
+              />
+            </svg>
+            <div class="loading-text">场景正在加载中…</div>
+          </div>
+        </div>
+      </transition>
 
       <!-- 围栏弹窗（警告/危险共用一个容器） -->
       <transition name="slide-right">
@@ -522,6 +558,59 @@ onBeforeUnmount(() => {
 @keyframes pulse {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.15); }
+}
+
+// ===== GLB 加载遮罩 =====
+.loading-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(7, 11, 20, 0.85);
+  backdrop-filter: blur(6px);
+}
+
+.loading-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 36px 48px;
+  background: rgba(10, 20, 35, 0.92);
+  border: 1px solid #2a4a6a;
+  border-radius: 14px;
+  box-shadow: 0 0 30px rgba(34, 211, 238, 0.15);
+}
+
+.loading-spinner {
+  width: 56px;
+  height: 56px;
+  animation: rotate 1.2s linear infinite;
+
+  .loading-track {
+    stroke: rgba(130, 237, 243, 0.15);
+  }
+
+  .loading-head {
+    stroke: #22d3ee;
+    stroke-linecap: round;
+    // 用 dasharray 模拟"部分圆环"的进度感
+    stroke-dasharray: 120;
+    stroke-dashoffset: 90;
+  }
+}
+
+.loading-text {
+  color: #82edf3;
+  font-size: 15px;
+  letter-spacing: 2px;
+}
+
+@keyframes rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 // 淡入淡出动画
