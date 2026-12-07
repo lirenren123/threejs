@@ -23,29 +23,29 @@ export function buildFence(): FenceModelResult {
   const innerW = 30; // 贴近园区边缘
   const innerD = 23;
 
-  // 线框材质（发光边框）
+  // 线框材质（发光边框）—— 在黄色沙土地上要更鲜艳才能看清
   const warnMat = new THREE.LineBasicMaterial({
-    color: 0xffaa00,
+    color: 0xffcc00,   // 亮金黄（比原来的橙黄更跳）
     transparent: true,
-    opacity: 0.8,
+    opacity: 1.0,      // 不透明，避免沙土颜色混掉
   });
   const dangerMat = new THREE.LineBasicMaterial({
-    color: 0xff3333,
+    color: 0xff0000,   // 纯大红（比原来的 0xff3333 更饱和）
     transparent: true,
-    opacity: 0.9,
+    opacity: 1.0,
   });
 
-  // 半透明填充（让区域边界更明显）
+  // 半透明填充（让区域边界更明显）—— 提高不透明度，让色块在沙土上能看出来
   const warnFillMat = new THREE.MeshBasicMaterial({
-    color: 0xffaa00,
+    color: 0xffcc00,
     transparent: true,
-    opacity: 0.04,
+    opacity: 0.25,     // 从 0.04 提到 0.25，明显但不遮挡地面
     depthWrite: false,
   });
   const dangerFillMat = new THREE.MeshBasicMaterial({
-    color: 0xff3333,
+    color: 0xff0000,
     transparent: true,
-    opacity: 0.06,
+    opacity: 0.35,     // 从 0.06 提到 0.35，危险区一眼能看出
     depthWrite: false,
   });
 
@@ -82,9 +82,9 @@ export function buildFence(): FenceModelResult {
 
   // ---- 四角光柱（增强视觉效果）----
   const pillarMat = new THREE.MeshBasicMaterial({
-    color: 0xffaa00,
+    color: 0xffcc00,
     transparent: true,
-    opacity: 0.3,
+    opacity: 0.6,   // 从 0.3 提到 0.6，和线框颜色呼应
   });
   const pillarGeo = new THREE.CylinderGeometry(0.05, 0.05, 3, 8);
 
@@ -103,9 +103,9 @@ export function buildFence(): FenceModelResult {
 
   // 内圈四角（红色光柱）
   const innerPillarMat = new THREE.MeshBasicMaterial({
-    color: 0xff3333,
+    color: 0xff0000,
     transparent: true,
-    opacity: 0.4,
+    opacity: 0.7,   // 从 0.4 提到 0.7
   });
   const innerCorners: [number, number][] = [
     [-innerW, -innerD],
@@ -121,10 +121,10 @@ export function buildFence(): FenceModelResult {
 
   // ---- 动画更新（闪烁效果）----
   function update(t: number) {
-    // 警告线呼吸闪烁
-    warnMat.opacity = 0.5 + Math.sin(t * 2.5) * 0.3;
-    // 危险线快速闪烁
-    dangerMat.opacity = 0.6 + Math.sin(t * 5) * 0.3;
+    // 警告线呼吸闪烁（最亮时实心，最暗时 0.6）
+    warnMat.opacity = 0.8 + Math.sin(t * 2.5) * 0.2;
+    // 危险线快速闪烁（最亮时实心，最暗时 0.7）
+    dangerMat.opacity = 0.85 + Math.sin(t * 5) * 0.15;
   }
 
   return { root, update };
