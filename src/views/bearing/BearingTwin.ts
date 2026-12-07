@@ -36,7 +36,7 @@ export function createBearingTwin(
   host: HTMLElement,
 ): BearingTwinHandle {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x1a1a2e);
+  scene.background = new THREE.Color(0x2a2a3e);
 
   const camera = new THREE.PerspectiveCamera(
     40,
@@ -52,15 +52,75 @@ export function createBearingTwin(
   renderer.setSize(host.clientWidth, host.clientHeight);
   host.appendChild(renderer.domElement);
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-  const key = new THREE.DirectionalLight(0xffffff, 1.0);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+  const key = new THREE.DirectionalLight(0xffffff, 2.0);
   key.position.set(0.05, 0.08, 0.1);
   scene.add(key);
+  // 补一个侧光，让钢球高光更明显
+  const fill = new THREE.DirectionalLight(0xffffff, 1.2);
+  fill.position.set(-0.05, -0.03, 0.08);
+  scene.add(fill);
 
-  // ======================= 材质（对齐参考图颜色，双面渲染） =======================
-  const cyanMat = new THREE.MeshLambertMaterial({ color: 0x40c4ff, side: THREE.DoubleSide });
-  const ballMat = new THREE.MeshLambertMaterial({ color: 0xd4af37, side: THREE.DoubleSide });
-  const cageMat = new THREE.MeshLambertMaterial({ color: 0x888888, side: THREE.DoubleSide });
+  // ======================= 材质 =======================
+  // 内/外圈：平时用不透明亮白金属材质；线框模式切换成玻璃 shader
+  const ringSolidMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,        // 亮白
+    metalness: 0.7,
+    roughness: 0.25,
+    side: THREE.DoubleSide,
+  });
+
+  // 线框模式专用：玻璃 + 网格（移植自 WindTwin.ts）
+  const ringGlassUniforms = {
+    uWire: { value: 1 },
+    uTint: { value: new THREE.Color(0xffffff) },
+  };
+  const ringGlassMat = new THREE.ShaderMaterial({
+    uniforms: ringGlassUniforms,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      varying vec3 vN, vV;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec4 p = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = -p.xyz;
+        gl_Position = projectionMatrix * p;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTint;
+      varying vec3 vN, vV;
+      varying vec2 vUv;
+
+      float line(vec2 q) {
+        vec2 d = abs(fract(q + 0.5) - 0.5) / max(fwidth(q), vec2(0.0001));
+        return 1.0 - smoothstep(0.0, 0.65, min(d.x, d.y));
+      }
+
+      void main() {
+        vec3 N = normalize(vN);
+        vec3 V = normalize(vV);
+        float fresnel = pow(1.0 - abs(dot(N, V)), 2.6);
+        float grid = line(vUv * vec2(12.0, 3.0));
+        vec3 c = uTint * 0.3 + vec3(0.79, 0.9, 1.0) * fresnel * 0.9 + vec3(0.61, 0.55, 1.0) * grid * 0.4;
+        float a = fresnel * 0.5 + grid * 0.5;
+        gl_FragColor = vec4(c, a);
+      }
+    `,
+  });
+
+  // 钢球：更白亮的高光金属
+  const ballMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    metalness: 0.95,
+    roughness: 0.08,     // 更光滑，高光更强
+    side: THREE.DoubleSide,
+  });
+  const cageMat = new THREE.MeshLambertMaterial({ color: 0xd4af37, side: THREE.DoubleSide });
 
   // ======================= 扁平圆环工具 =======================
   function makeFlatRing(innerR: number, outerR: number, height: number) {
@@ -78,12 +138,12 @@ export function createBearingTwin(
 
   // ======================= 内圈（转） =======================
   const innerGeo = makeFlatRing(DIM.r1, DIM.r2, DIM.B);
-  const innerRing = new THREE.Mesh(innerGeo, cyanMat);
+  const innerRing = new THREE.Mesh(innerGeo, ringSolidMat as THREE.Material);
   scene.add(innerRing);
 
   // ======================= 外圈（固定） =======================
   const outerGeo = makeFlatRing(DIM.r3, DIM.r4, DIM.B);
-  const outerRing = new THREE.Mesh(outerGeo, cyanMat);
+  const outerRing = new THREE.Mesh(outerGeo, ringSolidMat as THREE.Material);
   scene.add(outerRing);
 
   // ======================= 钢球（9 颗，黄色） =======================
@@ -153,7 +213,8 @@ export function createBearingTwin(
       balls[i].rotation.z = ballSpinAngles[i];
     }
 
-    const targetZ = explode ? 0.01 : 0;
+    // 爆炸视图：内圈往 -Z 移，外圈往 +Z 移（改 0.018 调分离距离）
+    const targetZ = explode ? 0.018 : 0;
     innerRing.position.z += (-targetZ - innerRing.position.z) * 0.08;
     outerRing.position.z += (targetZ - outerRing.position.z) * 0.08;
 
@@ -211,7 +272,11 @@ export function createBearingTwin(
     setRunning(v: boolean) { running = v; },
     setExplode(v: boolean) { explode = v; },
     setWire(v: boolean) {
-      cyanMat.wireframe = v;
+      // 内/外圈：实心金属 ↔ 玻璃 shader 切换
+      const mat: THREE.Material = v ? ringGlassMat : ringSolidMat;
+      innerRing.material = mat;
+      outerRing.material = mat;
+      // 钢球和保持架用内置线框
       ballMat.wireframe = v;
       cageMat.wireframe = v;
     },
@@ -235,7 +300,8 @@ export function createBearingTwin(
       outerGeo.dispose();
       ballGeo.dispose();
       cageGeo.dispose();
-      cyanMat.dispose();
+      ringSolidMat.dispose();
+      ringGlassMat.dispose();
       ballMat.dispose();
       cageMat.dispose();
     },
