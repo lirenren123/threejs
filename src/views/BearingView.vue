@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount, watch } from 'vue'
 import { createBearingTwin, type BearingTwinHandle } from './bearing/BearingTwin'
 import {
   BearingPhysicsSim,
@@ -13,14 +13,15 @@ const hostRef = ref<HTMLDivElement | null>(null)
 let twin: BearingTwinHandle | null = null
 
 // ======================= 控制面板参数 =======================
+// 默认值 = 典型中小型工业电机工况（合理、健康、寿命长）
 const params = reactive({
-  rpm: 60,
-  radialLoad: 5000,
-  axialLoad: 0,
-  ambientTemp: 25,
-  humidity: 50,
-  simSpeed: 1,
-  lubricant: 'VG46' as keyof typeof ISO_VG,
+  rpm: 1500,            // 电机同步转速 4 极，最常见
+  radialLoad: 2000,     // 轻中载（约为 C 的 14%）
+  axialLoad: 200,       // 皮带/齿轮少量轴向分量
+  ambientTemp: 25,      // 室温
+  humidity: 50,         // 中性湿度（演示用，不参与核心仿真）
+  simSpeed: 60,         // 1 分钟 = 1 小时，方便看趋势
+  lubricant: 'VG46' as keyof typeof ISO_VG,  // 通用矿物油
 })
 
 const state = ref({
@@ -44,6 +45,12 @@ const output = reactive<BearingState>({
   kappa: 1,
   nuActual: ISO_VG[params.lubricant],
 })
+
+// RPM 输入变化时，3D 转动速度实时同步
+watch(
+  () => params.rpm,
+  (v) => twin?.setRpm(v),
+)
 
 let rafId = 0
 let lastRealTime = 0
@@ -103,7 +110,11 @@ const statusColor: Record<BearingState['status'], string> = {
 onMounted(() => {
   if (!hostRef.value) return
   twin = createBearingTwin(hostRef.value)
+  twin.setRpm(params.rpm)  // 3D 初始转速与物理参数同步
   sim = new BearingPhysicsSim({ ...params })
+  // 显示初始稳态预测（未运行时也能看到 L10 等）
+  const s = sim.getState()
+  if (s) Object.assign(output, s)
   rafId = requestAnimationFrame(loop)
 })
 
