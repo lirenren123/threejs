@@ -44,7 +44,10 @@ export function createPatrolScene(
 
   // ---------- 基础三件套 ----------
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0a1020);
+  // 晴朗天空：天蓝色背景（不需要素材，纯色即可）
+  scene.background = new THREE.Color(0x87ceeb);
+  // 加一点雾，远处自然淡入到天空色，增强"晴朗开阔"的感觉
+  scene.fog = new THREE.Fog(0x87ceeb, 60, 150);
 
   const camera = new THREE.PerspectiveCamera(
     45,
@@ -67,15 +70,46 @@ export function createPatrolScene(
   controls.maxDistance = 20;
   controls.maxPolarAngle = Math.PI / 2.2; // 不让钻到地下
 
-  // ---------- 灯光 ----------
-  scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
-  keyLight.position.set(5, 8, 5);
+  // ---------- 灯光（晴朗白天） ----------
+  // 环境光：把整个场景打亮，避免暗部死黑
+  scene.add(new THREE.AmbientLight(0xffffff, 1.0));
+  // 半球光：模拟天空反射（上蓝下棕），让地面明暗更自然
+  const hemiLight = new THREE.HemisphereLight(0xb0e0ff, 0x8a7a5a, 0.6);
+  scene.add(hemiLight);
+  // 平行光（太阳）：从斜上方打下来
+  const keyLight = new THREE.DirectionalLight(0xfff5e0, 1.8);
+  keyLight.position.set(15, 25, 10);
   scene.add(keyLight);
 
-  // ---------- 地面网格 ----------
-  // 10×10 格，每格 10 米 → 整个地面 100 米 × 100 米
-  const grid = new THREE.GridHelper(100, 100, 0x2a4a6a, 0x1a2a3a);
+  // ---------- 地面（沙石土地贴图，替换原来的 GridHelper） ----------
+  // 100 米 × 100 米，和 GridHelper 同尺寸；贴图 Repeat 平铺，避免糊成一片
+  const texLoader = new THREE.TextureLoader();
+  const groundTex = texLoader.load("/images/Ground109_1K-JPG_Color.jpg");
+  // RepeatWrapping：超出 UV 范围时重复贴图
+  groundTex.wrapS = THREE.RepeatWrapping;
+  groundTex.wrapT = THREE.RepeatWrapping;
+  // 假设原图 1 张代表 10 米 × 10 米 → 100 米地面就 Repeat 10×10 次
+  // 沙土地纹理本身比较密，Repeat 设大一点更像"实地"
+  groundTex.repeat.set(20, 20);
+  // 防止贴图在极端角度下变形失真（ anisotropy 越高锯齿越少）
+  groundTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+  const groundGeo = new THREE.PlaneGeometry(100, 100);
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: groundTex,
+    roughness: 0.95,   // 沙土几乎没有反光
+    metalness: 0.0,
+  });
+  const ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.rotation.x = -Math.PI / 2;  // 躺平
+  ground.position.y = -0.01;          // 比 GridHelper 略低一点，避免 z-fighting
+  scene.add(ground);
+
+  // 保留 GridHelper 作为辅助参考线（淡一点，不抢戏）
+  const grid = new THREE.GridHelper(100, 10, 0x2a4a6a, 0x1a2a3a);
+  (grid.material as THREE.LineBasicMaterial).transparent = true;
+  (grid.material as THREE.LineBasicMaterial).opacity = 0.3;
+  grid.position.y = 0.01;             // 比地面略高，避免和贴图重叠闪烁
   scene.add(grid);
 
   // ---------- 农业园区（手写几何，不用 GLB） ----------
