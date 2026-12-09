@@ -7,9 +7,16 @@ import {
   ISO_VG,
   type BearingState,
 } from './bearing/BearingPhysics'
+import { useStageScale } from '@/composables/useStageScale'
 
-// ======================= 3D 容器 =======================
+// ======================= 设计稿尺寸 =======================
+const DESIGN_WIDTH = 1440
+const DESIGN_HEIGHT = 900
+
+// ======================= 舞台与 Three.js 容器 =======================
+const stageRef = ref<HTMLElement | null>(null)
 const hostRef = ref<HTMLDivElement | null>(null)
+useStageScale(stageRef, DESIGN_WIDTH, DESIGN_HEIGHT)
 let twin: BearingTwinHandle | null = null
 
 // ======================= 控制面板参数 =======================
@@ -127,7 +134,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="bearing-page">
+  <!-- 舞台：固定 1440×900，等比缩放居中（跟风车同款适配） -->
+  <main
+    ref="stageRef"
+    class="bearing-page"
+    :style="{ width: DESIGN_WIDTH + 'px', height: DESIGN_HEIGHT + 'px' }"
+  >
     <!-- 顶部标题 -->
     <header class="bp-header">
       <div>
@@ -274,11 +286,18 @@ onBeforeUnmount(() => {
 
 <style scoped lang="less">
 .bearing-page {
-  min-height: 100vh;
+  /* 舞台定位：固定设计稿尺寸，由 useStageScale 等比缩放居中 */
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center;
+  overflow: hidden;
+
   padding: 24px;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   background: #0f172a;
   color: #e2e8f0;
+  box-sizing: border-box;
 }
 
 .bp-header {
@@ -314,7 +333,7 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: 1fr 340px;
   gap: 16px;
-  height: calc(100vh - 110px);
+  height: calc(100% - 70px);  // 减去 header 高度，填满舞台剩余空间
 }
 
 .bp-viewport {
